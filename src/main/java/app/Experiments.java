@@ -7,8 +7,6 @@ import utils.CsvUtils;
 
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 
 /**
@@ -41,7 +39,6 @@ import java.util.*;
  *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
  *       MSE médio na validação mista;</li>
  *   <li>{@code weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
- *   <li>{@code threshold.txt}: limiar de classificação escolhido para o perceptrão final;</li>
  *   <li>{@code mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
  *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
  * </ul>
@@ -49,8 +46,7 @@ import java.util.*;
  * seed com menor MSE na validação mista. O perceptrão final é o dessa seed ou o que tem a média
  * dos pesos de todas as seeds da configuração, o que tiver menor MSE na validação mista.
  * <p>
- * O limiar começa em 0.5 e percorre 0.30, 0.32, ..., 0.70; só muda se a exatidão na validação
- * mista subir mais de 0.002 em relação ao melhor limiar até aí.
+ * A classificação usa sempre o limiar fixo {@link #THRESHOLD}.
  * <p>
  */
 public final class Experiments {
@@ -67,6 +63,10 @@ public final class Experiments {
      * Descida mínima do MSE de validação para contar como melhoria.
      */
     private static final double MIN_DELTA = 1e-4;
+    /**
+     * Limiar de classificação: a saída é 1 quando passa este valor.
+     */
+    private static final double THRESHOLD = 0.5;
 
     /**
      * Classe utilitária: não é instanciável.
@@ -80,8 +80,7 @@ public final class Experiments {
      * @param args Ignorados.
      * @throws Exception se um ficheiro não puder ser lido ou escrito.
      * @pre {@code data/dataset.csv} e {@code data/labels.csv} existem e têm o mesmo número de linhas.
-     * @pos {@code results.csv}, {@code summary.csv}, {@code weights.csv}, {@code threshold.txt}
-     * e {@code mse.csv} são (re)escritos.
+     * @pos {@code results.csv}, {@code summary.csv}, {@code weights.csv} e {@code mse.csv} são (re)escritos.
      */
     public static void main(String[] args) throws Exception {
         double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
@@ -199,19 +198,6 @@ public final class Experiments {
 
         Perceptron finalPerceptron = (averagedMse < singleMse) ? averaged : bestSingle;
 
-        double bestThreshold = 0.5;
-        double bestThresholdAcc = accuracy(finalPerceptron, validationMix.x, validationMix.t, 0.5);
-        for (int i = 0; i <= 20; i++) {
-            double th = 0.30 + i * 0.02;
-            double acc = accuracy(finalPerceptron, validationMix.x, validationMix.t, th);
-            if (acc > bestThresholdAcc + 0.002) {   // só troca se ganhar mais que ~4 imagens em 2200
-                bestThreshold = th;
-                bestThresholdAcc = acc;
-            }
-        }
-
-        Files.writeString(Path.of("threshold.txt"), Double.toString(bestThreshold));
-
         Trainer.TrainingResult r = best.result();
         CsvUtils.writeWeights("weights.csv", finalPerceptron.getWeights());
 
@@ -230,49 +216,33 @@ public final class Experiments {
                 best.seed(), best.valMixMse(), r.bestEpoch() + 1);
         System.out.printf(Locale.ROOT, "individual: valMixMSE=%.6f clean=%.4f interno=%.4f%n",
                 singleMse,
-                accuracy(bestSingle, validation.x, validation.t, 0.5),
-                accuracy(bestSingle, internalTest.x, internalTest.t, 0.5));
+                accuracy(bestSingle, validation.x, validation.t),
+                accuracy(bestSingle, internalTest.x, internalTest.t));
         System.out.printf(Locale.ROOT, "media:      valMixMSE=%.6f clean=%.4f interno=%.4f%n",
                 averagedMse,
-                accuracy(averaged, validation.x, validation.t, 0.5),
-                accuracy(averaged, internalTest.x, internalTest.t, 0.5));
-        System.out.printf(Locale.ROOT, "final (%s), limiar %.2f: clean=%.4f interno=%.4f%n",
-                finalPerceptron == averaged ? "media" : "individual", bestThreshold,
-                accuracy(finalPerceptron, validation.x, validation.t, bestThreshold),
-                accuracy(finalPerceptron, internalTest.x, internalTest.t, bestThreshold));
+                accuracy(averaged, validation.x, validation.t),
+                accuracy(averaged, internalTest.x, internalTest.t));
+        System.out.printf(Locale.ROOT, "final (%s): clean=%.4f interno=%.4f%n",
+                finalPerceptron == averaged ? "media" : "individual",
+                accuracy(finalPerceptron, validation.x, validation.t),
+                accuracy(finalPerceptron, internalTest.x, internalTest.t));
     }
 
     /**
-     * Calcula a exatidão de um perceptrão com limiar 0.5.
+     * Calcula a exatidão de um perceptrão com o limiar {@link #THRESHOLD}.
      *
-     * @param p       Perceptrão a avaliar. Não pode ser nulo.
-     * @param images  Imagens, uma por linha. Não pode ser nulo.
-     * @param targets Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
+     * @param p         Perceptrão a avaliar. Não pode ser nulo.
+     * @param images    Imagens, uma por linha. Não pode ser nulo.
+     * @param targets   Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
      * @return A fração de imagens bem classificadas, em [0, 1].
      * @pre p != null &amp;&amp; images != null &amp;&amp; targets != null
      * @pre images.length == targets.length &amp;&amp; images.length > 0
      * @pos O perceptrão, as imagens e os rótulos não são modificados.
      */
     private static double accuracy(Perceptron p, double[][] images, double[] targets) {
-        return accuracy(p, images, targets, 0.5);
-    }
-
-    /**
-     * Calcula a exatidão de um perceptrão com o limiar dado.
-     *
-     * @param p         Perceptrão a avaliar. Não pode ser nulo.
-     * @param images    Imagens, uma por linha. Não pode ser nulo.
-     * @param targets   Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
-     * @param threshold Limiar de classificação: a saída é 1 quando passa este valor.
-     * @return A fração de imagens bem classificadas, em [0, 1].
-     * @pre p != null &amp;&amp; images != null &amp;&amp; targets != null
-     * @pre images.length == targets.length &amp;&amp; images.length > 0
-     * @pos O perceptrão, as imagens e os rótulos não são modificados.
-     */
-    private static double accuracy(Perceptron p, double[][] images, double[] targets, double threshold) {
         int correct = 0;
         for (int i = 0; i < images.length; i++) {
-            if (p.classify(images[i], threshold) == (int) targets[i]) {
+            if (p.classify(images[i], THRESHOLD) == (int) targets[i]) {
                 correct++;
             }
         }
