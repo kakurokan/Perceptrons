@@ -14,23 +14,29 @@ import java.util.*;
  * <p>
  * Divide {@code data/dataset.csv} uma única vez em treino (80%) e validação (20%) e treina um
  * perceptrão para cada combinação de seed, número de cópias aumentadas por imagem, taxa de
- * aprendizagem inicial e decaimento (em épocas). Todos os treinos usam a mesma validação.
+ * aprendizagem inicial e decaimento (em épocas).
  * <p>
- * A validação é também aumentada uma vez (3 cópias de cada imagem, com seed fixa) para medir
- * a robustez do perceptrão. Essa validação aumentada nunca é usada para treinar nem para
- * escolher o melhor perceptrão.
+ * A partir das imagens de validação constroem-se, uma única vez e com seeds fixas, três conjuntos:
+ * <ul>
+ *   <li>validação limpa: as imagens de validação sem alterações;</li>
+ *   <li>validação mista: a validação limpa mais 10 cópias aumentadas de cada imagem. É a única
+ *       que decide: serve para a paragem antecipada e para escolher a melhor configuração;</li>
+ *   <li>teste interno: outras 10 cópias aumentadas de cada imagem, com outra seed. Só dá
+ *       informação e nunca entra em nenhuma escolha.</li>
+ * </ul>
  * <p>
  * Ficheiros escritos no diretório atual:
  * <ul>
- *   <li>{@code results.csv}: uma linha por treino, com MSE de validação e exatidão na
- *       validação e na validação aumentada;</li>
+ *   <li>{@code results.csv}: uma linha por treino, com o MSE na validação mista e a exatidão
+ *       na validação limpa e no teste interno;</li>
  *   <li>{@code summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
- *       (MSE de validação, exatidão e exatidão aumentada), ordenado por MSE de validação médio;</li>
+ *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
+ *       MSE médio na validação mista;</li>
  *   <li>{@code weights.csv}: pesos do melhor perceptrão, lidos depois por {@link KaggleSubmission};</li>
- *   <li>{@code mse.csv}: MSE de treino e de validação por época do melhor treino.</li>
+ *   <li>{@code mse.csv}: MSE de treino e na validação mista por época do melhor treino.</li>
  * </ul>
- * A melhor configuração é a de menor MSE de validação médio; dentro dela, escolhe-se a seed
- * com menor MSE de validação.
+ * A melhor configuração é a de menor MSE médio na validação mista; dentro dela, escolhe-se a
+ * seed com menor MSE na validação mista.
  * <p>
  * Uso:
  * <pre>
@@ -39,11 +45,17 @@ import java.util.*;
  */
 public final class Experiments {
 
-    /** Número máximo de épocas de cada treino. */
-    private static final int MAX_EPOCHS = 200;
-    /** Número de épocas seguidas sem melhoria no MSE de validação até parar o treino. */
+    /**
+     * Número máximo de épocas de cada treino.
+     */
+    private static final int MAX_EPOCHS = 500;
+    /**
+     * Número de épocas seguidas sem melhoria no MSE de validação até parar o treino.
+     */
     private static final int PATIENCE = 20;
-    /** Descida mínima do MSE de validação para contar como melhoria. */
+    /**
+     * Descida mínima do MSE de validação para contar como melhoria.
+     */
     private static final double MIN_DELTA = 1e-4;
 
     /**
@@ -64,9 +76,9 @@ public final class Experiments {
         double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
         double[] targets = CsvUtils.encodeLabels(CsvUtils.readLabels("data/labels.csv"));
 
-        int[] seeds = {1, 2, 3, 4, 5};
-        int[] copies = {0, 5, 10};
-        double[] initialRates = {0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0};
+        int[] seeds = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+        int[] copies = {0, 5, 10, 20};
+        double[] initialRates = {0.05, 0.1, 0.5, 1.0, 2.0};
         double[] decays = {10, 100, 1e6};
 
         List<Run> runs = new ArrayList<>();
@@ -78,21 +90,18 @@ public final class Experiments {
         double[][] validationImages = CsvUtils.selectRows(images, split[1]);
         double[] validationTargets = CsvUtils.selectRows(targets, split[1]);
 
-        // validação aumentada: só para medir robustez, nunca para escolher nem treinar
-        int valCopies = 3;
-        Random valAugRandom = new Random(7);
-        double[][] validationImagesAug = new double[validationImages.length * valCopies][];
-        double[] validationTargetsAug = new double[validationImages.length * valCopies];
-        for (int copy = 0; copy < valCopies; copy++) {
-            for (int i = 0; i < validationImages.length; i++) {
-                validationImagesAug[copy * validationImages.length + i] = Augmentation.randomAugment(validationImages[i], valAugRandom);
-                validationTargetsAug[copy * validationImages.length + i] = validationTargets[i];
-            }
-        }
+        Augmentation.Dataset validation = new Augmentation.Dataset(validationImages, validationTargets);
+
+        // validação mista: decide a paragem antecipada e a escolha da configuração
+        Augmentation.Dataset validationMix = concat(validation,
+                augmentedCopies(validationImages, validationTargets, 10, new Random(11)));
+
+        // teste interno: só informação, nunca entra em escolha nenhuma
+        Augmentation.Dataset internalTest = augmentedCopies(validationImages, validationTargets, 10, new Random(7));
 
         // abrir results.csv e escrever o cabeçalho
         try (PrintWriter results = new PrintWriter("results.csv", StandardCharsets.UTF_8)) {
-            results.println("seed,copias,initialRate,decayEpochs,valMSE,valAcc,valAugAcc,melhorEpoca,epocas");
+            results.println("seed,copias,initialRate,decayEpochs,valMixMSE,cleanAcc,internalAcc,melhorEpoca,epocas");
 
             for (int seed : seeds) {
                 for (int k : copies) {
@@ -107,18 +116,17 @@ public final class Experiments {
                             Random trainRandom = new Random(seed * 1000L + 2);
                             double decaySteps = decayEpochs * train.x.length;   // épocas -> atualizações
                             Trainer trainer = new Trainer(initialRate, decaySteps, MAX_EPOCHS, PATIENCE, MIN_DELTA);
-                            Trainer.TrainingResult r = trainer.train(train, validationImages, validationTargets, trainRandom);
+                            Trainer.TrainingResult r = trainer.train(train, validationMix.x, validationMix.t, trainRandom);
 
-                            double valMse = r.validationMse()[r.bestEpoch()];
-                            double acc = accuracy(r.best(), validationImages, validationTargets);
-                            double augAcc = accuracy(r.best(), validationImagesAug, validationTargetsAug);
-                            
+                            double valMixMse = r.validationMse()[r.bestEpoch()];              // decide
+                            double cleanAcc = accuracy(r.best(), validation.x, validation.t); // informação
+                            double internalAcc = accuracy(r.best(), internalTest.x, internalTest.t); // informação
+
                             results.printf(Locale.ROOT, "%d,%d,%s,%s,%.6f,%.4f,%.4f,%d,%d%n",
-                                    seed, k, initialRate, decayEpochs, valMse, acc, augAcc,
+                                    seed, k, initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc,
                                     r.bestEpoch() + 1, r.trainMse().length);
 
-                            // guardar todos os treinos para os agrupar no fim
-                            runs.add(new Run(seed, k, initialRate, decayEpochs, valMse, acc, augAcc, r));
+                            runs.add(new Run(seed, k, initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc, r));
                         }
                     }
                 }
@@ -135,15 +143,15 @@ public final class Experiments {
         configs.sort(Comparator.comparingDouble(Experiments::meanMse));
 
         try (PrintWriter summary = new PrintWriter("summary.csv", StandardCharsets.UTF_8)) {
-            summary.println("copias,initialRate,decayEpochs,valMSE_media,valMSE_dp,valAcc_media,valAcc_dp,valAugAcc_media,valAugAcc_dp");
+            summary.println("copias,initialRate,decayEpochs,valMixMSE_media,valMixMSE_dp,cleanAcc_media,cleanAcc_dp,internalAcc_media,internalAcc_dp");
             for (List<Run> g : configs) {
                 double[] mse = new double[g.size()];
                 double[] acc = new double[g.size()];
                 double[] augAcc = new double[g.size()];
                 for (int i = 0; i < g.size(); i++) {
-                    mse[i] = g.get(i).valMse();
-                    acc[i] = g.get(i).acc();
-                    augAcc[i] = g.get(i).augAcc();
+                    mse[i] = g.get(i).valMixMse();
+                    acc[i] = g.get(i).cleanAcc();
+                    augAcc[i] = g.get(i).internalAcc();
                 }
                 summary.printf(Locale.ROOT, "%s,%.6f,%.6f,%.4f,%.4f,%.4f,%.4f%n",
                         g.get(0).config(), mean(mse), std(mse), mean(acc), std(acc), mean(augAcc), std(augAcc));
@@ -154,7 +162,7 @@ public final class Experiments {
         List<Run> bestConfig = configs.get(0);
         Run best = bestConfig.get(0);
         for (Run run : bestConfig) {
-            if (run.valMse() < best.valMse()) {
+            if (run.valMixMse() < best.valMixMse()) {
                 best = run;
             }
         }
@@ -175,7 +183,7 @@ public final class Experiments {
                 "melhor configuracao: copias=%d initialRate=%s decayEpochs=%s, valMSE medio=%.4f%n",
                 best.copies(), best.initialRate(), best.decayEpochs(), meanMse(bestConfig));
         System.out.printf(Locale.ROOT, "melhor seed dessa configuracao: %d, valMSE=%.4f, melhor epoca %d%n",
-                best.seed(), best.valMse(), r.bestEpoch() + 1);
+                best.seed(), best.valMixMse(), r.bestEpoch() + 1);
     }
 
     /**
@@ -203,14 +211,14 @@ public final class Experiments {
      * Calcula a média do MSE de validação de um grupo de treinos.
      *
      * @param g Treinos de uma mesma configuração. Não pode ser nulo nem vazio.
-     * @return A média de {@code valMse()} dos treinos.
+     * @return A média de {@code valMixMse()} dos treinos.
      * @pre g != null &amp;&amp; !g.isEmpty()
      * @pos A lista não é modificada.
      */
     private static double meanMse(List<Run> g) {
         double sum = 0;
         for (Run run : g) {
-            sum += run.valMse();
+            sum += run.valMixMse();
         }
         return sum / g.size();
     }
@@ -253,18 +261,70 @@ public final class Experiments {
     }
 
     /**
+     * Gera cópias aumentadas de um conjunto de imagens, sem incluir as originais.
+     *
+     * @param images  Imagens a aumentar, uma por linha. Não pode ser nulo.
+     * @param targets Saídas desejadas, uma por imagem. Não pode ser nulo.
+     * @param copies  Número de cópias aumentadas de cada imagem. Não pode ser negativo.
+     * @param random  Gerador de números aleatórios usado na aumentação. Não pode ser nulo.
+     * @return Um conjunto com images.length · copies exemplos: a cópia c da imagem i fica na
+     *         posição c · images.length + i, com o alvo de i.
+     * @throws IllegalArgumentException se images e targets tiverem tamanhos diferentes.
+     * @pre images != null &amp;&amp; targets != null &amp;&amp; random != null &amp;&amp; copies >= 0
+     * @pos As imagens e os alvos originais não são modificados.
+     */
+    private static Augmentation.Dataset augmentedCopies(double[][] images, double[] targets,
+                                                        int copies, Random random) {
+
+        if (images.length != targets.length) {
+            throw new IllegalArgumentException("images e targets têm tamanhos diferentes");
+        }
+
+        double[][] x = new double[images.length * copies][];
+        double[] t = new double[images.length * copies];
+        for (int copy = 0; copy < copies; copy++) {
+            for (int i = 0; i < images.length; i++) {
+                x[copy * images.length + i] = Augmentation.randomAugment(images[i], random);
+                t[copy * images.length + i] = targets[i];
+            }
+        }
+        return new Augmentation.Dataset(x, t);
+    }
+
+    /**
+     * Junta dois conjuntos num só, com os exemplos de a seguidos dos de b.
+     *
+     * @param a Primeiro conjunto. Não pode ser nulo.
+     * @param b Segundo conjunto. Não pode ser nulo.
+     * @return Um conjunto novo com a.x.length + b.x.length exemplos.
+     * @pre a != null &amp;&amp; b != null
+     * @pre Em cada conjunto, x e t têm o mesmo tamanho.
+     * @pos a e b não são modificados (as imagens são partilhadas, não copiadas).
+     */
+    private static Augmentation.Dataset concat(Augmentation.Dataset a, Augmentation.Dataset b) {
+        double[][] x = new double[a.x.length + b.x.length][];
+        double[] t = new double[a.t.length + b.t.length];
+        System.arraycopy(a.x, 0, x, 0, a.x.length);
+        System.arraycopy(b.x, 0, x, a.x.length, b.x.length);
+        System.arraycopy(a.t, 0, t, 0, a.t.length);
+        System.arraycopy(b.t, 0, t, a.t.length, b.t.length);
+        return new Augmentation.Dataset(x, t);
+    }
+
+    /**
      * Resultado de um treino.
      *
-     * @param seed   Seed usada na aumentação e no treino.
-     * @param copies Número de cópias aumentadas por imagem de treino (0 = sem aumentação).
+     * @param seed        Seed usada na aumentação e no treino.
+     * @param copies      Número de cópias aumentadas por imagem de treino (0 = sem aumentação).
      * @param initialRate Taxa de aprendizagem inicial.
      * @param decayEpochs Número de épocas ao fim do qual a taxa fica a metade.
-     * @param valMse MSE de validação na melhor época.
-     * @param acc    Exatidão de validação do melhor perceptrão, em [0, 1].
-     * @param augAcc Exatidão do melhor perceptrão na validação aumentada, em [0, 1].
-     * @param result Resultado completo devolvido pelo {@link Trainer}.
+     * @param valMixMse   MSE na validação mista na melhor época.
+     * @param cleanAcc    Exatidão do melhor perceptrão na validação limpa, em [0, 1].
+     * @param internalAcc Exatidão do melhor perceptrão no teste interno, em [0, 1].
+     * @param result      Resultado completo devolvido pelo {@link Trainer}.
      */
-    private record Run(int seed, int copies, double initialRate, double decayEpochs, double valMse, double acc, double augAcc,
+    private record Run(int seed, int copies, double initialRate, double decayEpochs, double valMixMse, double cleanAcc,
+                       double internalAcc,
                        Trainer.TrainingResult result) {
         /**
          * Identifica a configuração deste treino, sem a seed.
