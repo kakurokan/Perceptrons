@@ -13,8 +13,14 @@ import java.util.*;
  * Experiências de treino do perceptrão que distingue o dígito 3 do 8.
  * <p>
  * Divide {@code data/dataset.csv} uma única vez em treino (80%) e validação (20%) e treina um
- * perceptrão para cada combinação de seed, número de cópias aumentadas por imagem, taxa de
- * aprendizagem inicial e decaimento (em épocas).
+ * perceptrão para cada combinação de seed, número de cópias aumentadas por imagem, modo de
+ * aumentação, taxa de aprendizagem inicial e decaimento (em épocas). Há dois modos de aumentação:
+ * <ul>
+ *   <li>fixo: as cópias são geradas uma vez e usadas em todas as épocas;</li>
+ *   <li>época: o {@link Trainer} gera cópias novas em cada época (só com cópias > 0).</li>
+ * </ul>
+ * O decaimento em épocas é convertido em atualizações com o tamanho de uma época,
+ * imagens de treino · (cópias + 1), igual nos dois modos.
  * <p>
  * A partir das imagens de validação constroem-se, uma única vez e com seeds fixas, três conjuntos:
  * <ul>
@@ -33,7 +39,8 @@ import java.util.*;
  *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
  *       MSE médio na validação mista;</li>
  *   <li>{@code weights.csv}: pesos do melhor perceptrão, lidos depois por {@link KaggleSubmission};</li>
- *   <li>{@code mse.csv}: MSE de treino e na validação mista por época do melhor treino.</li>
+ *   <li>{@code mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
+ *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
  * </ul>
  * A melhor configuração é a de menor MSE médio na validação mista; dentro dela, escolhe-se a
  * seed com menor MSE na validação mista.
@@ -80,6 +87,7 @@ public final class Experiments {
         int[] copies = {0, 5, 10, 20};
         double[] initialRates = {0.05, 0.1, 0.5, 1.0, 2.0};
         double[] decays = {10, 100, 1e6};
+        boolean[] perEpochModes = {false, true};   // false = cópias fixas, true = cópias novas em cada época
 
         List<Run> runs = new ArrayList<>();
 
@@ -101,33 +109,46 @@ public final class Experiments {
 
         // abrir results.csv e escrever o cabeçalho
         try (PrintWriter results = new PrintWriter("results.csv", StandardCharsets.UTF_8)) {
-            results.println("seed,copias,initialRate,decayEpochs,valMixMSE,cleanAcc,internalAcc,melhorEpoca,epocas");
+            results.println("seed,copias,modo,initialRate,decayEpochs,valMixMSE,cleanAcc,internalAcc,melhorEpoca,epocas");
 
             for (int seed : seeds) {
                 for (int k : copies) {
-                    Random augRandom = new Random(seed * 1000L + 1);
-                    Augmentation.Dataset train = (k == 0)
-                            ? new Augmentation.Dataset(trainImages, trainTargets)
-                            : Augmentation.augmentDataset(trainImages, trainTargets, k, augRandom);
-
-
-                    for (double initialRate : initialRates) {
-                        for (double decayEpochs : decays) {
-                            Random trainRandom = new Random(seed * 1000L + 2);
-                            double decaySteps = decayEpochs * train.x.length;   // épocas -> atualizações
-                            Trainer trainer = new Trainer(initialRate, decaySteps, MAX_EPOCHS, PATIENCE, MIN_DELTA);
-                            Trainer.TrainingResult r = trainer.train(train, validationMix.x, validationMix.t, trainRandom);
-
-                            double valMixMse = r.validationMse()[r.bestEpoch()];              // decide
-                            double cleanAcc = accuracy(r.best(), validation.x, validation.t); // informação
-                            double internalAcc = accuracy(r.best(), internalTest.x, internalTest.t); // informação
-
-                            results.printf(Locale.ROOT, "%d,%d,%s,%s,%.6f,%.4f,%.4f,%d,%d%n",
-                                    seed, k, initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc,
-                                    r.bestEpoch() + 1, r.trainMse().length);
-
-                            runs.add(new Run(seed, k, initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc, r));
+                    for (boolean perEpoch : perEpochModes) {
+                        if (k == 0 && perEpoch) {
+                            continue;
                         }
+
+                        Augmentation.Dataset fixedTrain = null;
+                        if (!perEpoch) {
+                            Random augRandom = new Random(seed * 1000L + 1);
+                            fixedTrain = (k == 0)
+                                    ? new Augmentation.Dataset(trainImages, trainTargets)
+                                    : Augmentation.augmentDataset(trainImages, trainTargets, k, augRandom);
+                        }
+
+                        for (double initialRate : initialRates) {
+                            for (double decayEpochs : decays) {
+                                Random trainRandom = new Random(seed * 1000L + 2);
+                                int epochSize = trainImages.length * (k + 1);                 // igual nos dois modos
+                                double decaySteps = decayEpochs * epochSize;
+                                Trainer trainer = new Trainer(initialRate, decaySteps, MAX_EPOCHS, PATIENCE, MIN_DELTA);
+
+                                Trainer.TrainingResult r = perEpoch
+                                        ? trainer.train(trainImages, trainTargets, k, validationMix.x, validationMix.t, trainRandom)
+                                        : trainer.train(fixedTrain, validationMix.x, validationMix.t, trainRandom);
+
+                                double valMixMse = r.validationMse()[r.bestEpoch()];              // decide
+                                double cleanAcc = accuracy(r.best(), validation.x, validation.t); // informação
+                                double internalAcc = accuracy(r.best(), internalTest.x, internalTest.t); // informação
+
+                                results.printf(Locale.ROOT, "%d,%d,%s,%s,%s,%.6f,%.4f,%.4f,%d,%d%n",
+                                        seed, k, perEpoch ? "epoca" : "fixo", initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc,
+                                        r.bestEpoch() + 1, r.trainMse().length);
+
+                                runs.add(new Run(seed, k, perEpoch, initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc, r));
+                            }
+                        }
+
                     }
                 }
             }
@@ -143,7 +164,7 @@ public final class Experiments {
         configs.sort(Comparator.comparingDouble(Experiments::meanMse));
 
         try (PrintWriter summary = new PrintWriter("summary.csv", StandardCharsets.UTF_8)) {
-            summary.println("copias,initialRate,decayEpochs,valMixMSE_media,valMixMSE_dp,cleanAcc_media,cleanAcc_dp,internalAcc_media,internalAcc_dp");
+            summary.println("copias,modo,initialRate,decayEpochs,valMixMSE_media,valMixMSE_dp,cleanAcc_media,cleanAcc_dp,internalAcc_media,internalAcc_dp");
             for (List<Run> g : configs) {
                 double[] mse = new double[g.size()];
                 double[] acc = new double[g.size()];
@@ -173,15 +194,15 @@ public final class Experiments {
 
         // escrever mse.csv a partir do melhor treino
         try (PrintWriter mse = new PrintWriter("mse.csv", StandardCharsets.UTF_8)) {
-            mse.println("epoca,mseTreino,mseValidacao");
+            mse.println("epoca,mseTreino,mseValidacaoMista");
             for (int e = 0; e < r.trainMse().length; e++) {
                 mse.printf(Locale.ROOT, "%d,%.6f,%.6f%n",
                         e + 1, r.trainMse()[e], r.validationMse()[e]);
             }
         }
         System.out.printf(Locale.ROOT,
-                "melhor configuracao: copias=%d initialRate=%s decayEpochs=%s, valMSE medio=%.4f%n",
-                best.copies(), best.initialRate(), best.decayEpochs(), meanMse(bestConfig));
+                "melhor configuracao: copias=%d modo=%s initialRate=%s decayEpochs=%s, valMSE medio=%.4f%n",
+                best.copies(), best.perEpoch() ? "epoca" : "fixo", best.initialRate(), best.decayEpochs(), meanMse(bestConfig));
         System.out.printf(Locale.ROOT, "melhor seed dessa configuracao: %d, valMSE=%.4f, melhor epoca %d%n",
                 best.seed(), best.valMixMse(), r.bestEpoch() + 1);
     }
@@ -298,10 +319,14 @@ public final class Experiments {
      * @param b Segundo conjunto. Não pode ser nulo.
      * @return Um conjunto novo com a.x.length + b.x.length exemplos.
      * @pre a != null &amp;&amp; b != null
+     * @throws IllegalArgumentException se, em a ou em b, x e t tiverem tamanhos diferentes.
      * @pre Em cada conjunto, x e t têm o mesmo tamanho.
      * @pos a e b não são modificados (as imagens são partilhadas, não copiadas).
      */
     private static Augmentation.Dataset concat(Augmentation.Dataset a, Augmentation.Dataset b) {
+        if (a.x.length != a.t.length || b.x.length != b.t.length) {
+            throw new IllegalArgumentException("x e t têm tamanhos diferentes");
+        }
         double[][] x = new double[a.x.length + b.x.length][];
         double[] t = new double[a.t.length + b.t.length];
         System.arraycopy(a.x, 0, x, 0, a.x.length);
@@ -316,6 +341,7 @@ public final class Experiments {
      *
      * @param seed        Seed usada na aumentação e no treino.
      * @param copies      Número de cópias aumentadas por imagem de treino (0 = sem aumentação).
+     * @param perEpoch    true se as cópias são geradas de novo em cada época; false se são fixas.
      * @param initialRate Taxa de aprendizagem inicial.
      * @param decayEpochs Número de épocas ao fim do qual a taxa fica a metade.
      * @param valMixMse   MSE na validação mista na melhor época.
@@ -323,16 +349,17 @@ public final class Experiments {
      * @param internalAcc Exatidão do melhor perceptrão no teste interno, em [0, 1].
      * @param result      Resultado completo devolvido pelo {@link Trainer}.
      */
-    private record Run(int seed, int copies, double initialRate, double decayEpochs, double valMixMse, double cleanAcc,
-                       double internalAcc,
+    private record Run(int seed, int copies, boolean perEpoch, double initialRate, double decayEpochs,
+                       double valMixMse, double cleanAcc, double internalAcc,
                        Trainer.TrainingResult result) {
         /**
          * Identifica a configuração deste treino, sem a seed.
          *
-         * @return {@code "copies,initialRate,decayEpochs"}, usado para agrupar treinos e como prefixo das linhas de {@code summary.csv}.
+         * @return {@code "copies,modo,initialRate,decayEpochs"}, com modo {@code epoca} ou {@code fixo},
+         *         usado para agrupar treinos e como prefixo das linhas de {@code summary.csv}.
          */
         String config() {
-            return copies + "," + initialRate + "," + decayEpochs;
+            return copies + "," + (perEpoch ? "epoca" : "fixo") + "," + initialRate + "," + decayEpochs;
         }
     }
 }
