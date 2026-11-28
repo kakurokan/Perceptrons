@@ -7,6 +7,8 @@ import utils.CsvUtils;
 
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 
 /**
@@ -38,17 +40,18 @@ import java.util.*;
  *   <li>{@code summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
  *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
  *       MSE médio na validação mista;</li>
- *   <li>{@code weights.csv}: pesos do melhor perceptrão, lidos depois por {@link KaggleSubmission};</li>
+ *   <li>{@code weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
+ *   <li>{@code threshold.txt}: limiar de classificação escolhido para o perceptrão final;</li>
  *   <li>{@code mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
  *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
  * </ul>
  * A melhor configuração é a de menor MSE médio na validação mista; dentro dela, escolhe-se a
- * seed com menor MSE na validação mista.
+ * seed com menor MSE na validação mista. O perceptrão final é o dessa seed ou o que tem a média
+ * dos pesos de todas as seeds da configuração, o que tiver menor MSE na validação mista.
  * <p>
- * Uso:
- * <pre>
- * java -cp out app.Experiments
- * </pre>
+ * O limiar começa em 0.5 e percorre 0.30, 0.32, ..., 0.70; só muda se a exatidão na validação
+ * mista subir mais de 0.002 em relação ao melhor limiar até aí.
+ * <p>
  */
 public final class Experiments {
 
@@ -77,7 +80,8 @@ public final class Experiments {
      * @param args Ignorados.
      * @throws Exception se um ficheiro não puder ser lido ou escrito.
      * @pre {@code data/dataset.csv} e {@code data/labels.csv} existem e têm o mesmo número de linhas.
-     * @pos {@code results.csv}, {@code summary.csv}, {@code weights.csv} e {@code mse.csv} são (re)escritos.
+     * @pos {@code results.csv}, {@code summary.csv}, {@code weights.csv}, {@code threshold.txt}
+     * e {@code mse.csv} são (re)escritos.
      */
     public static void main(String[] args) throws Exception {
         double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
@@ -187,10 +191,29 @@ public final class Experiments {
                 best = run;
             }
         }
+        Perceptron bestSingle = best.result().best();
+        Perceptron averaged = averageWeights(bestConfig);
 
+        double singleMse = Trainer.mse(bestSingle, validationMix.x, validationMix.t);
+        double averagedMse = Trainer.mse(averaged, validationMix.x, validationMix.t);
+
+        Perceptron finalPerceptron = (averagedMse < singleMse) ? averaged : bestSingle;
+
+        double bestThreshold = 0.5;
+        double bestThresholdAcc = accuracy(finalPerceptron, validationMix.x, validationMix.t, 0.5);
+        for (int i = 0; i <= 20; i++) {
+            double th = 0.30 + i * 0.02;
+            double acc = accuracy(finalPerceptron, validationMix.x, validationMix.t, th);
+            if (acc > bestThresholdAcc + 0.002) {   // só troca se ganhar mais que ~4 imagens em 2200
+                bestThreshold = th;
+                bestThresholdAcc = acc;
+            }
+        }
+
+        Files.writeString(Path.of("threshold.txt"), Double.toString(bestThreshold));
 
         Trainer.TrainingResult r = best.result();
-        CsvUtils.writeWeights("weights.csv", r.best().getWeights());
+        CsvUtils.writeWeights("weights.csv", finalPerceptron.getWeights());
 
         // escrever mse.csv a partir do melhor treino
         try (PrintWriter mse = new PrintWriter("mse.csv", StandardCharsets.UTF_8)) {
@@ -205,6 +228,18 @@ public final class Experiments {
                 best.copies(), best.perEpoch() ? "epoca" : "fixo", best.initialRate(), best.decayEpochs(), meanMse(bestConfig));
         System.out.printf(Locale.ROOT, "melhor seed dessa configuracao: %d, valMSE=%.4f, melhor epoca %d%n",
                 best.seed(), best.valMixMse(), r.bestEpoch() + 1);
+        System.out.printf(Locale.ROOT, "individual: valMixMSE=%.6f clean=%.4f interno=%.4f%n",
+                singleMse,
+                accuracy(bestSingle, validation.x, validation.t, 0.5),
+                accuracy(bestSingle, internalTest.x, internalTest.t, 0.5));
+        System.out.printf(Locale.ROOT, "media:      valMixMSE=%.6f clean=%.4f interno=%.4f%n",
+                averagedMse,
+                accuracy(averaged, validation.x, validation.t, 0.5),
+                accuracy(averaged, internalTest.x, internalTest.t, 0.5));
+        System.out.printf(Locale.ROOT, "final (%s), limiar %.2f: clean=%.4f interno=%.4f%n",
+                finalPerceptron == averaged ? "media" : "individual", bestThreshold,
+                accuracy(finalPerceptron, validation.x, validation.t, bestThreshold),
+                accuracy(finalPerceptron, internalTest.x, internalTest.t, bestThreshold));
     }
 
     /**
@@ -219,9 +254,25 @@ public final class Experiments {
      * @pos O perceptrão, as imagens e os rótulos não são modificados.
      */
     private static double accuracy(Perceptron p, double[][] images, double[] targets) {
+        return accuracy(p, images, targets, 0.5);
+    }
+
+    /**
+     * Calcula a exatidão de um perceptrão com o limiar dado.
+     *
+     * @param p         Perceptrão a avaliar. Não pode ser nulo.
+     * @param images    Imagens, uma por linha. Não pode ser nulo.
+     * @param targets   Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
+     * @param threshold Limiar de classificação: a saída é 1 quando passa este valor.
+     * @return A fração de imagens bem classificadas, em [0, 1].
+     * @pre p != null &amp;&amp; images != null &amp;&amp; targets != null
+     * @pre images.length == targets.length &amp;&amp; images.length > 0
+     * @pos O perceptrão, as imagens e os rótulos não são modificados.
+     */
+    private static double accuracy(Perceptron p, double[][] images, double[] targets, double threshold) {
         int correct = 0;
         for (int i = 0; i < images.length; i++) {
-            if (p.classify(images[i], 0.5) == (int) targets[i]) {
+            if (p.classify(images[i], threshold) == (int) targets[i]) {
                 correct++;
             }
         }
@@ -282,6 +333,29 @@ public final class Experiments {
     }
 
     /**
+     * Cria um perceptrão cujos pesos são a média dos pesos dos melhores perceptrões de um grupo de treinos.
+     *
+     * @param group Treinos de uma mesma configuração. Não pode ser nulo nem vazio.
+     * @return Um perceptrão novo com a média, peso a peso, de {@code run.result().best()} de cada treino.
+     * @pre group != null &amp;&amp; !group.isEmpty()
+     * @pre Todos os perceptrões têm o mesmo número de pesos.
+     * @pos A lista e os perceptrões não são modificados.
+     */
+    private static Perceptron averageWeights(List<Run> group) {
+        double[] sum = new double[group.get(0).result().best().weightCount()];
+        for (Run run : group) {
+            double[] w = run.result().best().getWeights();
+            for (int j = 0; j < w.length; j++) {
+                sum[j] += w[j];
+            }
+        }
+        for (int j = 0; j < sum.length; j++) {
+            sum[j] /= group.size();
+        }
+        return new Perceptron(sum);
+    }
+
+    /**
      * Gera cópias aumentadas de um conjunto de imagens, sem incluir as originais.
      *
      * @param images  Imagens a aumentar, uma por linha. Não pode ser nulo.
@@ -289,7 +363,7 @@ public final class Experiments {
      * @param copies  Número de cópias aumentadas de cada imagem. Não pode ser negativo.
      * @param random  Gerador de números aleatórios usado na aumentação. Não pode ser nulo.
      * @return Um conjunto com images.length · copies exemplos: a cópia c da imagem i fica na
-     *         posição c · images.length + i, com o alvo de i.
+     * posição c · images.length + i, com o alvo de i.
      * @throws IllegalArgumentException se images e targets tiverem tamanhos diferentes.
      * @pre images != null &amp;&amp; targets != null &amp;&amp; random != null &amp;&amp; copies >= 0
      * @pos As imagens e os alvos originais não são modificados.
@@ -318,8 +392,8 @@ public final class Experiments {
      * @param a Primeiro conjunto. Não pode ser nulo.
      * @param b Segundo conjunto. Não pode ser nulo.
      * @return Um conjunto novo com a.x.length + b.x.length exemplos.
-     * @pre a != null &amp;&amp; b != null
      * @throws IllegalArgumentException se, em a ou em b, x e t tiverem tamanhos diferentes.
+     * @pre a != null &amp;&amp; b != null
      * @pre Em cada conjunto, x e t têm o mesmo tamanho.
      * @pos a e b não são modificados (as imagens são partilhadas, não copiadas).
      */
@@ -356,7 +430,7 @@ public final class Experiments {
          * Identifica a configuração deste treino, sem a seed.
          *
          * @return {@code "copies,modo,initialRate,decayEpochs"}, com modo {@code epoca} ou {@code fixo},
-         *         usado para agrupar treinos e como prefixo das linhas de {@code summary.csv}.
+         * usado para agrupar treinos e como prefixo das linhas de {@code summary.csv}.
          */
         String config() {
             return copies + "," + (perEpoch ? "epoca" : "fixo") + "," + initialRate + "," + decayEpochs;

@@ -78,7 +78,7 @@ public class Trainer {
      * @pos mse(...) >= 0
      * @pos O perceptrão, as imagens e os alvos não são modificados.
      */
-    static double mse(Perceptron perceptron, double[][] images, double[] targets) {
+    public static double mse(Perceptron perceptron, double[][] images, double[] targets) {
         double sum = 0;
         for (int i = 0; i < images.length; i++) {
             double error = targets[i] - perceptron.output(images[i]);
@@ -96,7 +96,7 @@ public class Trainer {
      * @param validationTargets Saídas desejadas do conjunto de validação, uma por imagem. Não pode ser nulo.
      * @param random            Gerador usado para inicializar os pesos e baralhar os exemplos. Não pode ser nulo.
      * @return O resultado do treino: o melhor perceptrão, o MSE de treino e de validação
-     *         de cada época e a época (a contar de 0) em que o melhor foi obtido.
+     * de cada época e a época (a contar de 0) em que o melhor foi obtido.
      * @pre train != null &amp;&amp; validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
      * @pre validationImages.length > 0 &amp;&amp; validationImages.length == validationTargets.length
      * @pre Todas as imagens (de treino e de validação) têm o mesmo número de pixels.
@@ -122,7 +122,7 @@ public class Trainer {
      * @param validationTargets Saídas desejadas do conjunto de validação, uma por imagem. Não pode ser nulo.
      * @param random            Gerador usado para os pesos iniciais, o baralhamento e o augmentation. Não pode ser nulo.
      * @return O resultado do treino: o melhor perceptrão, o MSE de treino (nos originais) e de
-     *         validação de cada época e a época (a contar de 0) em que o melhor foi obtido.
+     * validação de cada época e a época (a contar de 0) em que o melhor foi obtido.
      * @pre images != null &amp;&amp; targets != null &amp;&amp; validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
      * @pre images.length > 0 &amp;&amp; images.length == targets.length &amp;&amp; copiesPerEpoch >= 0
      * @pre validationImages.length > 0 &amp;&amp; validationImages.length == validationTargets.length
