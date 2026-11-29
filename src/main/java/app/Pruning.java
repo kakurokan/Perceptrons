@@ -30,7 +30,9 @@ import static app.Experiments.*;
  *   <li>{@code results/pruning.csv}: uma linha por corte e seed, com o número de pesos, o MSE na
  *       validação mista e a exatidão na validação mista, na validação limpa e no teste interno, e a melhor época;</li>
  *   <li>{@code results/pruned_weights.csv}: o perceptrão escolhido, com w0 na linha {@code bias}
- *       e depois {@code píxel,peso} de cada píxel que fica.</li>
+ *       e depois {@code píxel,peso} de cada píxel que fica;</li>
+ *   <li>{@code results/pruned_mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista})
+ *       por época do perceptrão escolhido, no formato de {@code results/mse.csv}.</li>
  * </ul>
  * No fim, mostra no ecrã a exatidão do escolhido e a grelha 20x20 dos píxeis retirados e mantidos.
  */
@@ -70,7 +72,7 @@ public final class Pruning {
      * @throws Exception se um ficheiro não puder ser lido ou escrito.
      * @pre {@code data/dataset.csv} e {@code data/labels.csv} existem e têm o mesmo número de linhas.
      * @pre {@code results/weights.csv} existe (escrito pelo {@link Experiments}) e tem um peso por píxel mais w0.
-     * @pos {@code results/pruning.csv} e {@code results/pruned_weights.csv} são (re)escritos.
+     * @pos {@code results/pruning.csv}, {@code results/pruned_weights.csv} e {@code results/pruned_mse.csv} são (re)escritos.
      */
     public static void main(String[] args) throws Exception {
         // 1. os mesmos dados, a mesma divisão e os mesmos conjuntos de avaliação do Experiments
@@ -166,6 +168,14 @@ public final class Pruning {
             out.println("bias," + reducedWeights[0]);
             for (int j = 0; j < kept.length; j++) {
                 out.println(kept[j] + "," + reducedWeights[j + 1]);
+            }
+        }
+
+        // 6. gravar a curva do MSE por época do escolhido, no formato de results/mse.csv
+        try (PrintWriter out = new PrintWriter("results/pruned_mse.csv", StandardCharsets.UTF_8)) {
+            out.println("epoca,mseTreino,mseValidacaoMista");
+            for (int e = 0; e < best.trainMse().length; e++) {
+                out.printf(Locale.ROOT, "%d,%.6f,%.6f%n", e + 1, best.trainMse()[e], best.validationMse()[e]);
             }
         }
 
