@@ -4,20 +4,29 @@ import perceptron.Perceptron;
 import perceptron.Trainer;
 import utils.Augmentation;
 import utils.CsvUtils;
+import utils.Preprocessing;
 
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.UnaryOperator;
 
 /**
  * Experiências de treino do perceptrão que distingue o dígito 3 do 8.
  * <p>
  * Divide {@code data/dataset.csv} uma única vez em treino (80%) e validação (20%) e treina um
  * perceptrão para cada combinação de seed, número de cópias aumentadas por imagem, modo de
- * aumentação, taxa de aprendizagem inicial e decaimento (em épocas). Há dois modos de aumentação:
+ * aumentação, pré-processamento, taxa de aprendizagem inicial e decaimento (em épocas).
+ * Há dois modos de aumentação:
  * <ul>
  *   <li>fixo: as cópias são geradas uma vez e usadas em todas as épocas;</li>
  *   <li>época: o {@link Trainer} gera cópias novas em cada época (só com cópias > 0).</li>
+ * </ul>
+ * E dois modos de pré-processamento ({@link Preprocessing}):
+ * <ul>
+ *   <li>nenhum: as imagens só passam por {@code clip01};</li>
+ *   <li>tudo: mediana 3×3, centrar e endireitar, normalizar o contraste. É aplicado a todas
+ *       as imagens, sempre depois do augmentation.</li>
  * </ul>
  * O decaimento em épocas é convertido em atualizações com o tamanho de uma época,
  * imagens de treino · (cópias + 1), igual nos dois modos.
@@ -30,24 +39,26 @@ import java.util.*;
  *   <li>teste interno: outras 10 cópias aumentadas de cada imagem, com outra seed. Só dá
  *       informação e nunca entra em nenhuma escolha.</li>
  * </ul>
+ * Cada conjunto existe em duas versões, sem e com pré-processamento; cada treino é medido na
+ * versão que corresponde ao seu modo.
  * <p>
  * Ficheiros escritos no diretório atual:
  * <ul>
  *   <li>{@code results.csv}: uma linha por treino, com o MSE na validação mista e a exatidão
  *       na validação limpa e no teste interno;</li>
- *   <li>{@code summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
- *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
- *       MSE médio na validação mista;</li>
+ *   <li>{@code summary.csv}: média e desvio-padrão de cada configuração sobre as seeds,
+ *       ordenado pelo MSE médio na validação mista;</li>
  *   <li>{@code weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
- *   <li>{@code mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
- *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
+ *   <li>{@code mse.csv}: MSE de treino e na validação mista por época do melhor treino.</li>
  * </ul>
- * A melhor configuração é a de menor MSE médio na validação mista; dentro dela, escolhe-se a
- * seed com menor MSE na validação mista. O perceptrão final é o dessa seed ou o que tem a média
- * dos pesos de todas as seeds da configuração, o que tiver menor MSE na validação mista.
+ * A melhor configuração é escolhida só entre as que usam o pré-processamento
+ * {@link #FINAL_PREPROCESS}, porque a {@link KaggleSubmission} aplica sempre esse mesmo
+ * pré-processamento. As configurações do outro modo servem só para comparar no relatório.
+ * Dentro da melhor configuração, escolhe-se a seed com menor MSE na validação mista. O perceptrão
+ * final é o dessa seed ou o que tem a média dos pesos de todas as seeds da configuração,
+ * o que tiver menor MSE na validação mista.
  * <p>
  * A classificação usa sempre o limiar fixo {@link #THRESHOLD}.
- * <p>
  */
 public final class Experiments {
 
@@ -67,6 +78,10 @@ public final class Experiments {
      * Limiar de classificação: a saída é 1 quando passa este valor.
      */
     private static final double THRESHOLD = 0.5;
+    /**
+     * Pré-processamento do perceptrão final. Tem de ser igual ao da {@link KaggleSubmission}.
+     */
+    private static final boolean FINAL_PREPROCESS = true;
 
     /**
      * Classe utilitária: não é instanciável.
@@ -91,6 +106,7 @@ public final class Experiments {
         double[] initialRates = {0.05, 0.1, 0.5, 1.0, 2.0};
         double[] decays = {10, 100, 1e6};
         boolean[] perEpochModes = {false, true};   // false = cópias fixas, true = cópias novas em cada época
+        boolean[] preprocessModes = {false, true}; // false = nenhum, true = tudo
 
         List<Run> runs = new ArrayList<>();
 
@@ -101,57 +117,83 @@ public final class Experiments {
         double[][] validationImages = CsvUtils.selectRows(images, split[1]);
         double[] validationTargets = CsvUtils.selectRows(targets, split[1]);
 
-        Augmentation.Dataset validation = new Augmentation.Dataset(validationImages, validationTargets);
-
+        // os três conjuntos de validação, ainda sem pré-processamento
+        Augmentation.Dataset validationRaw = new Augmentation.Dataset(validationImages, validationTargets);
         // validação mista: decide a paragem antecipada e a escolha da configuração
-        Augmentation.Dataset validationMix = concat(validation,
+        Augmentation.Dataset validationMixRaw = concat(validationRaw,
                 augmentedCopies(validationImages, validationTargets, 10, new Random(11)));
-
         // teste interno: só informação, nunca entra em escolha nenhuma
-        Augmentation.Dataset internalTest = augmentedCopies(validationImages, validationTargets, 10, new Random(7));
+        Augmentation.Dataset internalTestRaw = augmentedCopies(validationImages, validationTargets, 10, new Random(7));
+
+        // as mesmas imagens, pré-processadas (o augmentation já foi feito antes)
+        Augmentation.Dataset validationPre = preprocessed(validationRaw);
+        Augmentation.Dataset validationMixPre = preprocessed(validationMixRaw);
+        Augmentation.Dataset internalTestPre = preprocessed(internalTestRaw);
+
+        int total = seeds.length * preprocessModes.length * initialRates.length * decays.length
+                * (1 + 2 * (copies.length - 1));   // com 0 cópias só há o modo fixo
+        int done = 0;
 
         // abrir results.csv e escrever o cabeçalho
         try (PrintWriter results = new PrintWriter("results.csv", StandardCharsets.UTF_8)) {
-            results.println("seed,copias,modo,initialRate,decayEpochs,valMixMSE,cleanAcc,internalAcc,melhorEpoca,epocas");
+            results.println("seed,copias,modo,pre,initialRate,decayEpochs,valMixMSE,cleanAcc,internalAcc,melhorEpoca,epocas");
 
             for (int seed : seeds) {
-                for (int k : copies) {
-                    for (boolean perEpoch : perEpochModes) {
-                        if (k == 0 && perEpoch) {
-                            continue;
-                        }
+                for (boolean pre : preprocessModes) {
+                    UnaryOperator<double[]> prep = pre ? Preprocessing::preprocess : UnaryOperator.identity();
+                    Augmentation.Dataset validation = pre ? validationPre : validationRaw;
+                    Augmentation.Dataset validationMix = pre ? validationMixPre : validationMixRaw;
+                    Augmentation.Dataset internalTest = pre ? internalTestPre : internalTestRaw;
 
-                        Augmentation.Dataset fixedTrain = null;
-                        if (!perEpoch) {
-                            Random augRandom = new Random(seed * 1000L + 1);
-                            fixedTrain = (k == 0)
-                                    ? new Augmentation.Dataset(trainImages, trainTargets)
-                                    : Augmentation.augmentDataset(trainImages, trainTargets, k, augRandom);
-                        }
+                    for (int k : copies) {
+                        for (boolean perEpoch : perEpochModes) {
+                            if (k == 0 && perEpoch) {
+                                continue;
+                            }
 
-                        for (double initialRate : initialRates) {
-                            for (double decayEpochs : decays) {
-                                Random trainRandom = new Random(seed * 1000L + 2);
-                                int epochSize = trainImages.length * (k + 1);                 // igual nos dois modos
-                                double decaySteps = decayEpochs * epochSize;
-                                Trainer trainer = new Trainer(initialRate, decaySteps, MAX_EPOCHS, PATIENCE, MIN_DELTA);
+                            Augmentation.Dataset fixedTrain = null;
+                            if (!perEpoch) {
+                                Random augRandom = new Random(seed * 1000L + 1);
+                                Augmentation.Dataset raw = (k == 0)
+                                        ? new Augmentation.Dataset(trainImages, trainTargets)
+                                        : Augmentation.augmentDataset(trainImages, trainTargets, k, augRandom);
+                                // pré-processamento sempre depois do augmentation
+                                fixedTrain = pre ? preprocessed(raw) : raw;
+                            }
 
-                                Trainer.TrainingResult r = perEpoch
-                                        ? trainer.train(trainImages, trainTargets, k, validationMix.x, validationMix.t, trainRandom)
-                                        : trainer.train(fixedTrain, validationMix.x, validationMix.t, trainRandom);
+                            for (double initialRate : initialRates) {
+                                for (double decayEpochs : decays) {
+                                    Random trainRandom = new Random(seed * 1000L + 2);
+                                    int epochSize = trainImages.length * (k + 1);                 // igual nos dois modos
+                                    double decaySteps = decayEpochs * epochSize;
+                                    Trainer trainer = new Trainer(initialRate, decaySteps, MAX_EPOCHS, PATIENCE, MIN_DELTA);
 
-                                double valMixMse = r.validationMse()[r.bestEpoch()];              // decide
-                                double cleanAcc = accuracy(r.best(), validation.x, validation.t); // informação
-                                double internalAcc = accuracy(r.best(), internalTest.x, internalTest.t); // informação
+                                    Trainer.TrainingResult r = perEpoch
+                                            ? trainer.train(trainImages, trainTargets, k, prep,
+                                            validationMix.x, validationMix.t, trainRandom)
+                                            : trainer.train(fixedTrain, validationMix.x, validationMix.t, trainRandom);
 
-                                results.printf(Locale.ROOT, "%d,%d,%s,%s,%s,%.6f,%.4f,%.4f,%d,%d%n",
-                                        seed, k, perEpoch ? "epoca" : "fixo", initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc,
-                                        r.bestEpoch() + 1, r.trainMse().length);
+                                    double valMixMse = r.validationMse()[r.bestEpoch()];                 // decide
+                                    double cleanAcc = accuracy(r.best(), validation.x, validation.t);     // informação
+                                    double internalAcc = accuracy(r.best(), internalTest.x, internalTest.t); // informação
 
-                                runs.add(new Run(seed, k, perEpoch, initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc, r));
+                                    results.printf(Locale.ROOT, "%d,%d,%s,%s,%s,%s,%.6f,%.4f,%.4f,%d,%d%n",
+                                            seed, k, perEpoch ? "epoca" : "fixo", pre ? "tudo" : "nenhum",
+                                            initialRate, decayEpochs, valMixMse, cleanAcc, internalAcc,
+                                            r.bestEpoch() + 1, r.trainMse().length);
+                                    results.flush();
+
+                                    runs.add(new Run(seed, k, perEpoch, pre, initialRate, decayEpochs,
+                                            valMixMse, cleanAcc, internalAcc, r));
+
+                                    done++;
+                                    System.out.printf(Locale.ROOT,
+                                            "[%d/%d] seed=%d copias=%d modo=%s pre=%s a0=%s decay=%s valMixMSE=%.4f interno=%.2f%%%n",
+                                            done, total, seed, k, perEpoch ? "epoca" : "fixo", pre ? "tudo" : "nenhum",
+                                            initialRate, decayEpochs, valMixMse, 100 * internalAcc);
+                                }
                             }
                         }
-
                     }
                 }
             }
@@ -162,12 +204,12 @@ public final class Experiments {
             byConfig.computeIfAbsent(run.config(), k -> new ArrayList<>()).add(run);
         }
 
-
         List<List<Run>> configs = new ArrayList<>(byConfig.values());
         configs.sort(Comparator.comparingDouble(Experiments::meanMse));
 
         try (PrintWriter summary = new PrintWriter("summary.csv", StandardCharsets.UTF_8)) {
-            summary.println("copias,modo,initialRate,decayEpochs,valMixMSE_media,valMixMSE_dp,cleanAcc_media,cleanAcc_dp,internalAcc_media,internalAcc_dp");
+            summary.println("copias,modo,pre,initialRate,decayEpochs,valMixMSE_media,valMixMSE_dp,"
+                    + "cleanAcc_media,cleanAcc_dp,internalAcc_media,internalAcc_dp");
             for (List<Run> g : configs) {
                 double[] mse = new double[g.size()];
                 double[] acc = new double[g.size()];
@@ -182,14 +224,30 @@ public final class Experiments {
             }
         }
 
-        // 4. melhor configuração = a primeira; dentro dela, a seed com menor MSE de validação
-        List<Run> bestConfig = configs.get(0);
+        // melhor configuração = a primeira com o pré-processamento da KaggleSubmission
+        List<Run> bestConfig = null;
+        for (List<Run> g : configs) {
+            if (g.get(0).preprocess() == FINAL_PREPROCESS) {
+                bestConfig = g;
+                break;
+            }
+        }
+        if (bestConfig == null) {
+            throw new IllegalStateException("nenhuma configuração com preprocess=" + FINAL_PREPROCESS);
+        }
+
+        // dentro dela, a seed com menor MSE na validação mista
         Run best = bestConfig.get(0);
         for (Run run : bestConfig) {
             if (run.valMixMse() < best.valMixMse()) {
                 best = run;
             }
         }
+
+        Augmentation.Dataset validation = FINAL_PREPROCESS ? validationPre : validationRaw;
+        Augmentation.Dataset validationMix = FINAL_PREPROCESS ? validationMixPre : validationMixRaw;
+        Augmentation.Dataset internalTest = FINAL_PREPROCESS ? internalTestPre : internalTestRaw;
+
         Perceptron bestSingle = best.result().best();
         Perceptron averaged = averageWeights(bestConfig);
 
@@ -210,8 +268,9 @@ public final class Experiments {
             }
         }
         System.out.printf(Locale.ROOT,
-                "melhor configuracao: copias=%d modo=%s initialRate=%s decayEpochs=%s, valMSE medio=%.4f%n",
-                best.copies(), best.perEpoch() ? "epoca" : "fixo", best.initialRate(), best.decayEpochs(), meanMse(bestConfig));
+                "melhor configuracao: copias=%d modo=%s pre=%s initialRate=%s decayEpochs=%s, valMSE medio=%.4f%n",
+                best.copies(), best.perEpoch() ? "epoca" : "fixo", best.preprocess() ? "tudo" : "nenhum",
+                best.initialRate(), best.decayEpochs(), meanMse(bestConfig));
         System.out.printf(Locale.ROOT, "melhor seed dessa configuracao: %d, valMSE=%.4f, melhor epoca %d%n",
                 best.seed(), best.valMixMse(), r.bestEpoch() + 1);
         System.out.printf(Locale.ROOT, "individual: valMixMSE=%.6f clean=%.4f interno=%.4f%n",
@@ -229,11 +288,22 @@ public final class Experiments {
     }
 
     /**
+     * Devolve uma cópia de um conjunto com todas as imagens pré-processadas.
+     *
+     * @param d Conjunto original. Não pode ser nulo.
+     * @return Um conjunto novo com {@link Preprocessing#preprocessAll} aplicado às imagens e os mesmos alvos.
+     * @pos d não é modificado.
+     */
+    private static Augmentation.Dataset preprocessed(Augmentation.Dataset d) {
+        return new Augmentation.Dataset(Preprocessing.preprocessAll(d.x), d.t);
+    }
+
+    /**
      * Calcula a exatidão de um perceptrão com o limiar {@link #THRESHOLD}.
      *
-     * @param p         Perceptrão a avaliar. Não pode ser nulo.
-     * @param images    Imagens, uma por linha. Não pode ser nulo.
-     * @param targets   Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
+     * @param p       Perceptrão a avaliar. Não pode ser nulo.
+     * @param images  Imagens, uma por linha. Não pode ser nulo.
+     * @param targets Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
      * @return A fração de imagens bem classificadas, em [0, 1].
      * @pre p != null &amp;&amp; images != null &amp;&amp; targets != null
      * @pre images.length == targets.length &amp;&amp; images.length > 0
@@ -340,11 +410,9 @@ public final class Experiments {
      */
     private static Augmentation.Dataset augmentedCopies(double[][] images, double[] targets,
                                                         int copies, Random random) {
-
         if (images.length != targets.length) {
             throw new IllegalArgumentException("images e targets têm tamanhos diferentes");
         }
-
         double[][] x = new double[images.length * copies][];
         double[] t = new double[images.length * copies];
         for (int copy = 0; copy < copies; copy++) {
@@ -386,6 +454,7 @@ public final class Experiments {
      * @param seed        Seed usada na aumentação e no treino.
      * @param copies      Número de cópias aumentadas por imagem de treino (0 = sem aumentação).
      * @param perEpoch    true se as cópias são geradas de novo em cada época; false se são fixas.
+     * @param preprocess  true se as imagens foram pré-processadas com {@link Preprocessing#preprocess}.
      * @param initialRate Taxa de aprendizagem inicial.
      * @param decayEpochs Número de épocas ao fim do qual a taxa fica a metade.
      * @param valMixMse   MSE na validação mista na melhor época.
@@ -393,17 +462,19 @@ public final class Experiments {
      * @param internalAcc Exatidão do melhor perceptrão no teste interno, em [0, 1].
      * @param result      Resultado completo devolvido pelo {@link Trainer}.
      */
-    private record Run(int seed, int copies, boolean perEpoch, double initialRate, double decayEpochs,
+    private record Run(int seed, int copies, boolean perEpoch, boolean preprocess,
+                       double initialRate, double decayEpochs,
                        double valMixMse, double cleanAcc, double internalAcc,
                        Trainer.TrainingResult result) {
         /**
          * Identifica a configuração deste treino, sem a seed.
          *
-         * @return {@code "copies,modo,initialRate,decayEpochs"}, com modo {@code epoca} ou {@code fixo},
-         * usado para agrupar treinos e como prefixo das linhas de {@code summary.csv}.
+         * @return {@code "copies,modo,pre,initialRate,decayEpochs"}, usado para agrupar treinos
+         * e como prefixo das linhas de {@code summary.csv}.
          */
         String config() {
-            return copies + "," + (perEpoch ? "epoca" : "fixo") + "," + initialRate + "," + decayEpochs;
+            return copies + "," + (perEpoch ? "epoca" : "fixo") + "," + (preprocess ? "tudo" : "nenhum")
+                    + "," + initialRate + "," + decayEpochs;
         }
     }
 }

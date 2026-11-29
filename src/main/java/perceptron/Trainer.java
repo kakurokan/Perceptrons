@@ -6,6 +6,7 @@ import utils.CsvUtils;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.function.IntFunction;
+import java.util.function.UnaryOperator;
 
 /**
  * Treina um {@link Perceptron} com a regra delta, em modo estocástico (um exemplo de cada vez).
@@ -138,16 +139,27 @@ public class Trainer {
                 originals, validationImages, validationTargets, random);
     }
 
-    /**
-     * Ciclo de treino comum às duas versões de {@code train}.
-     *
-     * @param datasetForEpoch   Dá o conjunto de treino de cada época (o mesmo, ou cópias novas).
-     * @param mseSet            Conjunto fixo onde se mede o MSE de treino em todas as épocas.
-     * @param validationImages  Imagens de validação.
-     * @param validationTargets Saídas desejadas da validação.
-     * @param random            Gerador para os pesos iniciais, o baralhamento e o augmentation.
-     * @return O melhor perceptrão, as curvas de MSE e a melhor época (a contar de 0).
-     */
+
+
+    public TrainingResult train(double[][] images, double[] targets, int copiesPerEpoch,
+                                UnaryOperator<double[]> preprocess,
+                                double[][] validationImages, double[] validationTargets, Random random) {
+        Augmentation.Dataset originals = new Augmentation.Dataset(apply(images, preprocess), targets);
+        return trainLoop(epoch -> {
+                    Augmentation.Dataset d = Augmentation.augmentDataset(images, targets, copiesPerEpoch, random);
+                    return new Augmentation.Dataset(apply(d.x, preprocess), d.t);
+                },
+                originals, validationImages, validationTargets, random);
+    }
+
+    /** Aplica uma transformação a cada imagem, devolvendo imagens novas. */
+    private static double[][] apply(double[][] images, UnaryOperator<double[]> f) {
+        double[][] out = new double[images.length][];
+        for (int i = 0; i < images.length; i++) {
+            out[i] = f.apply(images[i]);
+        }
+        return out;
+    }
     private TrainingResult trainLoop(IntFunction<Augmentation.Dataset> datasetForEpoch,
                                      Augmentation.Dataset mseSet,
                                      double[][] validationImages, double[] validationTargets,
