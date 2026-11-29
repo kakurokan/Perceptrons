@@ -56,19 +56,19 @@ public final class Experiments {
     /**
      * Número máximo de épocas de cada treino.
      */
-    private static final int MAX_EPOCHS = 500;
+    static final int MAX_EPOCHS = 500;
     /**
      * Número de épocas seguidas sem melhoria no MSE de validação até parar o treino.
      */
-    private static final int PATIENCE = 20;
+    static final int PATIENCE = 20;
     /**
      * Descida mínima do MSE de validação para contar como melhoria.
      */
-    private static final double MIN_DELTA = 1e-4;
+    static final double MIN_DELTA = 1e-4;
     /**
      * Limiar de classificação: a saída é 1 quando passa este valor.
      */
-    private static final double THRESHOLD = 0.5;
+    static final double THRESHOLD = 0.5;
 
     /**
      * Classe utilitária: não é instanciável.
@@ -85,8 +85,12 @@ public final class Experiments {
      * @pos {@code results/results.csv}, {@code results/summary.csv}, {@code results/weights.csv} e {@code results/mse.csv} são (re)escritos.
      */
     public static void main(String[] args) throws Exception {
-        double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
-        double[] targets = CsvUtils.encodeLabels(CsvUtils.readLabels("data/labels.csv"));
+        Data data = loadData();
+        double[][] trainImages = data.train().x;
+        double[] trainTargets = data.train().t;
+        Augmentation.Dataset validation = data.validation();
+        Augmentation.Dataset validationMix = data.validationMix();
+        Augmentation.Dataset internalTest = data.internalTest();
 
         int[] seeds = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         int[] copies = {0, 5, 10, 20};
@@ -95,22 +99,6 @@ public final class Experiments {
         boolean[] perEpochModes = {false, true};   // false = cópias fixas, true = cópias novas em cada época
 
         List<Run> runs = new ArrayList<>();
-
-        // divisão treino/validação feita uma vez: todos os treinos usam a mesma validação
-        int[][] split = CsvUtils.trainValidationSplit(images.length, 0.8, new Random(42));
-        double[][] trainImages = CsvUtils.selectRows(images, split[0]);
-        double[] trainTargets = CsvUtils.selectRows(targets, split[0]);
-        double[][] validationImages = CsvUtils.selectRows(images, split[1]);
-        double[] validationTargets = CsvUtils.selectRows(targets, split[1]);
-
-        Augmentation.Dataset validation = new Augmentation.Dataset(validationImages, validationTargets);
-
-        // validação mista: decide a paragem antecipada e a escolha da configuração
-        Augmentation.Dataset validationMix = concat(validation,
-                augmentedCopies(validationImages, validationTargets, 10, new Random(11)));
-
-        // teste interno: só informação, nunca entra em escolha nenhuma
-        Augmentation.Dataset internalTest = augmentedCopies(validationImages, validationTargets, 10, new Random(7));
 
         Files.createDirectories(Paths.get("results"));
 
@@ -235,15 +223,15 @@ public final class Experiments {
     /**
      * Calcula a exatidão de um perceptrão com o limiar {@link #THRESHOLD}.
      *
-     * @param p         Perceptrão a avaliar. Não pode ser nulo.
-     * @param images    Imagens, uma por linha. Não pode ser nulo.
-     * @param targets   Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
+     * @param p       Perceptrão a avaliar. Não pode ser nulo.
+     * @param images  Imagens, uma por linha. Não pode ser nulo.
+     * @param targets Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
      * @return A fração de imagens bem classificadas, em [0, 1].
      * @pre p != null &amp;&amp; images != null &amp;&amp; targets != null
      * @pre images.length == targets.length &amp;&amp; images.length > 0
      * @pos O perceptrão, as imagens e os rótulos não são modificados.
      */
-    private static double accuracy(Perceptron p, double[][] images, double[] targets) {
+    static double accuracy(Perceptron p, double[][] images, double[] targets) {
         int correct = 0;
         for (int i = 0; i < images.length; i++) {
             if (p.classify(images[i], THRESHOLD) == (int) targets[i]) {
@@ -277,7 +265,7 @@ public final class Experiments {
      * @pre v != null &amp;&amp; v.length > 0
      * @pos O vetor não é modificado.
      */
-    private static double mean(double[] v) {
+    static double mean(double[] v) {
         double sum = 0;
         for (double a : v) {
             sum += a;
@@ -294,7 +282,7 @@ public final class Experiments {
      * @pos std(v) >= 0
      * @pos O vetor não é modificado.
      */
-    private static double std(double[] v) {
+    static double std(double[] v) {
         if (v.length < 2) {
             return 0;
         }
@@ -342,8 +330,8 @@ public final class Experiments {
      * @pre images != null &amp;&amp; targets != null &amp;&amp; random != null &amp;&amp; copies >= 0
      * @pos As imagens e os alvos originais não são modificados.
      */
-    private static Augmentation.Dataset augmentedCopies(double[][] images, double[] targets,
-                                                        int copies, Random random) {
+    static Augmentation.Dataset augmentedCopies(double[][] images, double[] targets,
+                                                int copies, Random random) {
 
         if (images.length != targets.length) {
             throw new IllegalArgumentException("images e targets têm tamanhos diferentes");
@@ -371,7 +359,7 @@ public final class Experiments {
      * @pre Em cada conjunto, x e t têm o mesmo tamanho.
      * @pos a e b não são modificados (as imagens são partilhadas, não copiadas).
      */
-    private static Augmentation.Dataset concat(Augmentation.Dataset a, Augmentation.Dataset b) {
+    static Augmentation.Dataset concat(Augmentation.Dataset a, Augmentation.Dataset b) {
         if (a.x.length != a.t.length || b.x.length != b.t.length) {
             throw new IllegalArgumentException("x e t têm tamanhos diferentes");
         }
@@ -382,6 +370,46 @@ public final class Experiments {
         System.arraycopy(a.t, 0, t, 0, a.t.length);
         System.arraycopy(b.t, 0, t, a.t.length, b.t.length);
         return new Augmentation.Dataset(x, t);
+    }
+
+    /**
+     * Lê {@code data/dataset.csv} e {@code data/labels.csv}, divide-os em treino e validação
+     * e constrói os conjuntos de avaliação, sempre com as mesmas seeds.
+     *
+     * @return Os conjuntos de treino, validação limpa, validação mista e teste interno.
+     * @throws java.io.IOException se um dos ficheiros não puder ser lido.
+     * @pre {@code data/dataset.csv} e {@code data/labels.csv} existem e têm o mesmo número de linhas.
+     * @pos Chamadas repetidas devolvem conjuntos com os mesmos valores.
+     */
+    static Data loadData() throws java.io.IOException {
+        double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
+        double[] targets = CsvUtils.encodeLabels(CsvUtils.readLabels("data/labels.csv"));
+
+        // divisão treino/validação feita uma vez: todos os treinos usam a mesma validação
+        int[][] split = CsvUtils.trainValidationSplit(images.length, 0.8, new Random(42));
+        double[][] validationImages = CsvUtils.selectRows(images, split[1]);
+        double[] validationTargets = CsvUtils.selectRows(targets, split[1]);
+        Augmentation.Dataset validation = new Augmentation.Dataset(validationImages, validationTargets);
+
+        return new Data(
+                new Augmentation.Dataset(CsvUtils.selectRows(images, split[0]), CsvUtils.selectRows(targets, split[0])),
+                validation,
+                // validação mista: decide a paragem antecipada e a escolha da configuração
+                concat(validation, augmentedCopies(validationImages, validationTargets, 10, new Random(11))),
+                // teste interno: só informação, nunca entra em escolha nenhuma
+                augmentedCopies(validationImages, validationTargets, 10, new Random(7)));
+    }
+
+    /**
+     * Conjuntos de dados das experiências.
+     *
+     * @param train         Imagens e alvos de treino (80% de {@code data/dataset.csv}).
+     * @param validation    Validação limpa (os outros 20%).
+     * @param validationMix Validação limpa mais 10 cópias aumentadas de cada imagem; é a única que decide.
+     * @param internalTest  Outras 10 cópias aumentadas de cada imagem de validação; só dá informação.
+     */
+    record Data(Augmentation.Dataset train, Augmentation.Dataset validation,
+                Augmentation.Dataset validationMix, Augmentation.Dataset internalTest) {
     }
 
     /**
