@@ -35,13 +35,13 @@ import java.util.*;
  * <p>
  * Ficheiros escritos no diretório atual:
  * <ul>
- *   <li>{@code results.csv}: uma linha por treino, com o MSE na validação mista e a exatidão
+ *   <li>{@code results/results.csv}: uma linha por treino, com o MSE na validação mista e a exatidão
  *       na validação limpa e no teste interno;</li>
- *   <li>{@code summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
+ *   <li>{@code results/summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
  *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
  *       MSE médio na validação mista;</li>
  *   <li>{@code results/weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
- *   <li>{@code mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
+ *   <li>{@code results/mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
  *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
  * </ul>
  * A melhor configuração é a de menor MSE médio na validação mista; dentro dela, escolhe-se a
@@ -82,7 +82,7 @@ public final class Experiments {
      * @param args Ignorados.
      * @throws Exception se um ficheiro não puder ser lido ou escrito.
      * @pre {@code data/dataset.csv} e {@code data/labels.csv} existem e têm o mesmo número de linhas.
-     * @pos {@code results.csv}, {@code summary.csv}, {@code results/weights.csv} e {@code mse.csv} são (re)escritos.
+     * @pos {@code results/results.csv}, {@code results/summary.csv}, {@code results/weights.csv} e {@code results/mse.csv} são (re)escritos.
      */
     public static void main(String[] args) throws Exception {
         double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
@@ -112,8 +112,10 @@ public final class Experiments {
         // teste interno: só informação, nunca entra em escolha nenhuma
         Augmentation.Dataset internalTest = augmentedCopies(validationImages, validationTargets, 10, new Random(7));
 
+        Files.createDirectories(Paths.get("results"));
+
         // abrir results.csv e escrever o cabeçalho
-        try (PrintWriter results = new PrintWriter("results.csv", StandardCharsets.UTF_8)) {
+        try (PrintWriter results = new PrintWriter("results/results.csv", StandardCharsets.UTF_8)) {
             results.println("seed,copias,modo,initialRate,decayEpochs,valMixMSE,cleanAcc,internalAcc,melhorEpoca,epocas");
 
             for (int seed : seeds) {
@@ -168,7 +170,7 @@ public final class Experiments {
         List<List<Run>> configs = new ArrayList<>(byConfig.values());
         configs.sort(Comparator.comparingDouble(Experiments::meanMse));
 
-        try (PrintWriter summary = new PrintWriter("summary.csv", StandardCharsets.UTF_8)) {
+        try (PrintWriter summary = new PrintWriter("results/summary.csv", StandardCharsets.UTF_8)) {
             summary.println("copias,modo,initialRate,decayEpochs,valMixMSE_media,valMixMSE_dp,cleanAcc_media,cleanAcc_dp,internalAcc_media,internalAcc_dp");
             for (List<Run> g : configs) {
                 double[] mse = new double[g.size()];
@@ -201,11 +203,10 @@ public final class Experiments {
         Perceptron finalPerceptron = (averagedMse < singleMse) ? averaged : bestSingle;
 
         Trainer.TrainingResult r = best.result();
-        Files.createDirectories(Paths.get("results"));
         CsvUtils.writeWeights("results/weights.csv", finalPerceptron.getWeights());
 
         // escrever mse.csv a partir do melhor treino
-        try (PrintWriter mse = new PrintWriter("mse.csv", StandardCharsets.UTF_8)) {
+        try (PrintWriter mse = new PrintWriter("results/mse.csv", StandardCharsets.UTF_8)) {
             mse.println("epoca,mseTreino,mseValidacaoMista");
             for (int e = 0; e < r.trainMse().length; e++) {
                 mse.printf(Locale.ROOT, "%d,%.6f,%.6f%n",
@@ -403,7 +404,7 @@ public final class Experiments {
          * Identifica a configuração deste treino, sem a seed.
          *
          * @return {@code "copies,modo,initialRate,decayEpochs"}, com modo {@code epoca} ou {@code fixo},
-         * usado para agrupar treinos e como prefixo das linhas de {@code summary.csv}.
+         * usado para agrupar treinos e como prefixo das linhas de {@code results/summary.csv}.
          */
         String config() {
             return copies + "," + (perEpoch ? "epoca" : "fixo") + "," + initialRate + "," + decayEpochs;
