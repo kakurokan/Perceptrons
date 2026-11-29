@@ -51,9 +51,9 @@ import java.util.function.UnaryOperator;
  *   <li>{@code weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
  *   <li>{@code mse.csv}: MSE de treino e na validação mista por época do melhor treino.</li>
  * </ul>
- * A melhor configuração é escolhida só entre as que usam o pré-processamento
- * {@link #FINAL_PREPROCESS}, porque a {@link KaggleSubmission} aplica sempre esse mesmo
- * pré-processamento. As configurações do outro modo servem só para comparar no relatório.
+ * A melhor configuração é escolhida entre todas, com e sem pré-processamento. Se ela não usar o
+ * pré-processamento {@link #FINAL_PREPROCESS} (o que a {@link KaggleSubmission} aplica), o programa
+ * para com um erro a pedir para atualizar essa constante, por isso a decisão vem dos resultados.
  * Dentro da melhor configuração, escolhe-se a seed com menor MSE na validação mista. O perceptrão
  * final é o dessa seed ou o que tem a média dos pesos de todas as seeds da configuração,
  * o que tiver menor MSE na validação mista.
@@ -79,9 +79,10 @@ public final class Experiments {
      */
     private static final double THRESHOLD = 0.5;
     /**
-     * Pré-processamento do perceptrão final. Tem de ser igual ao da {@link KaggleSubmission}.
+     * Pré-processamento do perceptrão final. A {@link KaggleSubmission} lê esta constante,
+     * por isso o treino e a submissão usam sempre o mesmo pré-processamento.
      */
-    private static final boolean FINAL_PREPROCESS = true;
+    static final boolean FINAL_PREPROCESS = true;
 
     /**
      * Classe utilitária: não é instanciável.
@@ -224,16 +225,12 @@ public final class Experiments {
             }
         }
 
-        // melhor configuração = a primeira com o pré-processamento da KaggleSubmission
-        List<Run> bestConfig = null;
-        for (List<Run> g : configs) {
-            if (g.get(0).preprocess() == FINAL_PREPROCESS) {
-                bestConfig = g;
-                break;
-            }
-        }
-        if (bestConfig == null) {
-            throw new IllegalStateException("nenhuma configuração com preprocess=" + FINAL_PREPROCESS);
+        // melhor configuração = a primeira da lista (menor MSE médio na validação mista), com ou sem pré-processamento
+        List<Run> bestConfig = configs.get(0);
+        if (bestConfig.get(0).preprocess() != FINAL_PREPROCESS) {
+            throw new IllegalStateException("A melhor configuração tem pre=" + bestConfig.get(0).preprocess()
+                    + " mas FINAL_PREPROCESS=" + FINAL_PREPROCESS
+                    + ". Atualiza a constante FINAL_PREPROCESS e volta a correr.");
         }
 
         // dentro dela, a seed com menor MSE na validação mista

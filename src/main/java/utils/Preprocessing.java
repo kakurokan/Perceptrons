@@ -10,9 +10,9 @@ import java.util.Arrays;
  * <ol>
  *   <li>filtro de mediana 3×3: tira o ruído sal e pimenta e reduz o gaussiano;</li>
  *   <li>centrar e endireitar: desloca o centro de massa para o centro da imagem e anula a
- *       inclinação do dígito (deskew), numa só interpolação bilinear;</li>
- *   <li>normalizar o contraste: o pixel mais claro passa a valer 1.</li>
+ *       inclinação do dígito (deskew), numa só interpolação bilinear.</li>
  * </ol>
+ * <p>A mediana vem primeiro para o ruído não desviar o centro de massa nem a inclinação.</p>
  */
 public final class Preprocessing {
 
@@ -25,9 +25,14 @@ public final class Preprocessing {
     private Preprocessing() {
     }
 
-    /** Aplica todos os passos a uma imagem. */
+    /**
+     * Aplica os dois passos a uma imagem: mediana e depois centrar e endireitar.
+     *
+     * @param img imagem com 400 valores em [0, 1] (não é modificada)
+     * @return imagem nova, pré-processada
+     */
     public static double[] preprocess(double[] img) {
-        return normalizeContrast(centerAndDeskew(medianFilter(img)));
+        return centerAndDeskew(medianFilter(img));
     }
 
     /** Aplica {@link #preprocess} a todas as imagens (não modifica as originais). */
@@ -39,7 +44,13 @@ public final class Preprocessing {
         return out;
     }
 
-    /** Filtro de mediana 3×3: cada pixel passa a ser a mediana dele e dos 8 vizinhos. */
+    /**
+     * Filtro de mediana 3×3: cada pixel passa a ser a mediana dele e dos 8 vizinhos.
+     * Fora da imagem conta como 0 (fundo).
+     *
+     * @param img imagem (não é modificada)
+     * @return imagem filtrada
+     */
     public static double[] medianFilter(double[] img) {
         double[] out = new double[SIZE];
         double[] window = new double[9];
@@ -98,21 +109,6 @@ public final class Preprocessing {
                 double sy = cy + (r - CENTER);
                 double sx = cx + (c - CENTER) + skew * (r - CENTER);
                 out[r * SIDE + c] = bilinear(img, sy, sx);
-            }
-        }
-        return out;
-    }
-
-    /** Divide a imagem pelo seu valor máximo, para o pixel mais claro valer 1. */
-    public static double[] normalizeContrast(double[] img) {
-        double max = 0;
-        for (double v : img) {
-            max = Math.max(max, v);
-        }
-        double[] out = img.clone();
-        if (max > 1e-9) {
-            for (int k = 0; k < SIZE; k++) {
-                out[k] = Math.min(1.0, Math.max(0.0, img[k] / max));
             }
         }
         return out;

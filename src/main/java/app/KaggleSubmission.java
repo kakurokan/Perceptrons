@@ -3,6 +3,7 @@ package app;
 import perceptron.Perceptron;
 import utils.Augmentation;
 import utils.CsvUtils;
+import utils.Preprocessing;
 
 /**
  * Submissão ao Kaggle do Problema 4 (perceptrão que distingue o dígito 3 do 8).
@@ -12,6 +13,8 @@ import utils.CsvUtils;
  * imagens de {@code evalX.csv} e escreve o ficheiro de submissão com cabeçalho
  * {@code id,label}, onde {@code id} é o índice da linha em {@code evalX.csv} (a começar em 0)
  * e {@code label} é 0 (dígito 3) ou 1 (dígito 8), obtido com limiar 0.5 na saída do perceptrão.
+ * As imagens são pré-processadas com {@link Preprocessing#preprocessAll} se
+ * {@link Experiments#FINAL_PREPROCESS} for verdadeiro, tal como no treino.
  * <p>
  * Uso:
  * <pre>
@@ -63,6 +66,9 @@ public final class KaggleSubmission {
         // 2. read the evaluation images and prepare them exactly like the training data
         double[][] x = CsvUtils.clip01(CsvUtils.readMatrix(evalPath));
         checkSize(x, evalPath);
+        if (Experiments.FINAL_PREPROCESS) {
+            x = Preprocessing.preprocessAll(x);
+        }
 
         // 3. classify: output g(z), then threshold at 0.5 (never submit the raw outputs)
         double[] o = new double[x.length];
