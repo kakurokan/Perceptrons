@@ -7,6 +7,8 @@ import utils.CsvUtils;
 
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.*;
 
 /**
@@ -38,7 +40,7 @@ import java.util.*;
  *   <li>{@code summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
  *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
  *       MSE médio na validação mista;</li>
- *   <li>{@code weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
+ *   <li>{@code results/weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
  *   <li>{@code mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
  *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
  * </ul>
@@ -80,7 +82,7 @@ public final class Experiments {
      * @param args Ignorados.
      * @throws Exception se um ficheiro não puder ser lido ou escrito.
      * @pre {@code data/dataset.csv} e {@code data/labels.csv} existem e têm o mesmo número de linhas.
-     * @pos {@code results.csv}, {@code summary.csv}, {@code weights.csv} e {@code mse.csv} são (re)escritos.
+     * @pos {@code results.csv}, {@code summary.csv}, {@code results/weights.csv} e {@code mse.csv} são (re)escritos.
      */
     public static void main(String[] args) throws Exception {
         double[][] images = CsvUtils.clip01(CsvUtils.readMatrix("data/dataset.csv"));
@@ -199,7 +201,8 @@ public final class Experiments {
         Perceptron finalPerceptron = (averagedMse < singleMse) ? averaged : bestSingle;
 
         Trainer.TrainingResult r = best.result();
-        CsvUtils.writeWeights("weights.csv", finalPerceptron.getWeights());
+        Files.createDirectories(Paths.get("results"));
+        CsvUtils.writeWeights("results/weights.csv", finalPerceptron.getWeights());
 
         // escrever mse.csv a partir do melhor treino
         try (PrintWriter mse = new PrintWriter("mse.csv", StandardCharsets.UTF_8)) {

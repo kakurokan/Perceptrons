@@ -15,12 +15,12 @@ import utils.CsvUtils;
  * <p>
  * Uso:
  * <pre>
- * java -cp out app.KaggleSubmission weights.csv data/evalX.csv submission.csv
+ * java -cp out app.KaggleSubmission results/weights.csv data/evalX.csv submission.csv
  * </pre>
  * Para testar antes da janela do Kaggle, usa-se o conjunto rotulado como se fosse o de
  * avaliação (o quarto argumento é opcional e só serve para mostrar a exatidão):
  * <pre>
- * java -cp out app.KaggleSubmission weights.csv data/dataset.csv test.csv data/labels.csv
+ * java -cp out app.KaggleSubmission results/weights.csv data/dataset.csv test.csv data/labels.csv
  * </pre>
  */
 public final class KaggleSubmission {
@@ -35,7 +35,7 @@ public final class KaggleSubmission {
     /**
      * Ponto de entrada: carrega os pesos, classifica as imagens de avaliação e escreve a submissão.
      *
-     * @param args Argumentos opcionais, por ordem: ficheiro de pesos (por omissão {@code weights.csv}),
+     * @param args Argumentos opcionais, por ordem: ficheiro de pesos (por omissão {@code results/weights.csv}),
      *             ficheiro de avaliação ({@code data/evalX.csv}), ficheiro de saída
      *             ({@code submission.csv}) e ficheiro de rótulos para calcular a exatidão (nenhum).
      * @throws Exception                se um ficheiro não puder ser lido ou escrito.
@@ -47,7 +47,7 @@ public final class KaggleSubmission {
      * @pos Os ficheiros de entrada não são modificados.
      */
     public static void main(String[] args) throws Exception {
-        String weightsPath = args.length > 0 ? args[0] : "weights.csv";
+        String weightsPath = args.length > 0 ? args[0] : "results/weights.csv";
         String evalPath = args.length > 1 ? args[1] : "data/evalX.csv";
         String outPath = args.length > 2 ? args[2] : "submission.csv";
         String labelPath = args.length > 3 ? args[3] : null;
