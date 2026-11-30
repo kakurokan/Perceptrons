@@ -51,10 +51,6 @@ public final class Pruning {
      */
     private static final double DECAY_EPOCHS = 10;
     /**
-     * Seeds dos treinos de cada corte; as mesmas do Experiments.
-     */
-    private static final int[] SEEDS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-    /**
      * Números de píxeis retirados que se experimentam; o primeiro tem de ser 0, a referência sem cortes.
      */
     private static final int[] PIXELS_TO_REMOVE = {0, 100, 150, 200, 250, 300, 350};
@@ -87,9 +83,7 @@ public final class Pruning {
         // 2. ordem dos píxeis, do menos para o mais importante, pelo perceptrão final
         //    (só dados de treino: a validação não entra na ordem)
         double[] weights = CsvUtils.readWeights("results/weights.csv");
-        Augmentation.Dataset augmentedTrain = Experiments.concat(
-                new Augmentation.Dataset(trainImages, trainTargets),
-                Experiments.augmentedCopies(trainImages, trainTargets, 10, new Random(13)));
+        Augmentation.Dataset augmentedTrain = Augmentation.augmentDataset(trainImages, trainTargets, 10, new Random(13));
         double[] importance = importance(weights, augmentedTrain.x);
         Integer[] order = new Integer[importance.length];
         for (int j = 0; j < order.length; j++) {
@@ -115,16 +109,14 @@ public final class Pruning {
                 List<Trainer.TrainingResult> results = new ArrayList<>();
                 double[] mse = new double[SEEDS.length];
                 for (int s = 0; s < SEEDS.length; s++) {
-                    Random trainRandom = new Random(SEEDS[s] * 1000L + 2);  // a mesma do Experiments
-                    double decaySteps = DECAY_EPOCHS * trainImages.length * (COPIES + 1);
-                    Trainer trainer = new Trainer(INITIAL_RATE, decaySteps, MAX_EPOCHS, PATIENCE, MIN_DELTA);
+                    Trainer trainer = trainer(INITIAL_RATE, DECAY_EPOCHS, trainImages.length * (COPIES + 1));
 
                     // o augmentation é feito na imagem 20x20; só depois se tiram os píxeis
                     Trainer.TrainingResult r = trainer.train(trainImages, trainTargets, COPIES,
                             image -> selectColumns(image, kept),
-                            mixX, validationMix.t, trainRandom);
+                            mixX, validationMix.t, trainRandom(SEEDS[s]));
 
-                    mse[s] = r.validationMse()[r.bestEpoch()];
+                    mse[s] = r.bestValidationMse();
                     results.add(r);
                     out.printf(Locale.ROOT, "%d,%d,%d,%.6f,%.4f,%.4f,%.4f,%d%n",
                             PIXELS_TO_REMOVE[c], kept.length + 1, SEEDS[s], mse[s],
@@ -153,12 +145,8 @@ public final class Pruning {
         }
 
         // dentro do corte escolhido, a seed com menor MSE (como no Experiments)
-        Trainer.TrainingResult best = resultsByCut.get(chosen).get(0);
-        for (Trainer.TrainingResult r : resultsByCut.get(chosen)) {
-            if (r.validationMse()[r.bestEpoch()] < best.validationMse()[best.bestEpoch()]) {
-                best = r;
-            }
-        }
+        Trainer.TrainingResult best = Collections.min(resultsByCut.get(chosen),
+                Comparator.comparingDouble(Trainer.TrainingResult::bestValidationMse));
         int[] kept = keptByCut.get(chosen);
         double[] reducedWeights = best.best().getWeights();
 
@@ -172,12 +160,7 @@ public final class Pruning {
         }
 
         // 6. gravar a curva do MSE por época do escolhido, no formato de results/mse.csv
-        try (PrintWriter out = new PrintWriter("results/pruned_mse.csv", StandardCharsets.UTF_8)) {
-            out.println("epoca,mseTreino,mseValidacaoMista");
-            for (int e = 0; e < best.trainMse().length; e++) {
-                out.printf(Locale.ROOT, "%d,%.6f,%.6f%n", e + 1, best.trainMse()[e], best.validationMse()[e]);
-            }
-        }
+        writeMseCurve("results/pruned_mse.csv", best.trainMse(), best.validationMse());
 
         System.out.println();
         System.out.printf("Escolhido: retirar %d píxeis, ficam %d pesos%n",

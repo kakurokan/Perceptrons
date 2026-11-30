@@ -260,5 +260,13 @@ public class Trainer {
      * @inv 0 &lt;= bestEpoch &lt; trainMse.length
      */
     public record TrainingResult(Perceptron best, double[] trainMse, double[] validationMse, int bestEpoch) {
+        /**
+         * Devolve o MSE de validação do melhor perceptrão.
+         *
+         * @return {@code validationMse[bestEpoch]}.
+         */
+        public double bestValidationMse() {
+            return validationMse[bestEpoch];
+        }
     }
 }

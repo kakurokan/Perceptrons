@@ -64,12 +64,11 @@ public final class KaggleSubmission {
         double[][] x = CsvUtils.clip01(CsvUtils.readMatrix(evalPath));
         checkSize(x, evalPath);
 
-        // 3. classify: output g(z), then threshold at 0.5 (never submit the raw outputs)
-        double[] o = new double[x.length];
+        // 3. classify: output g(z), then threshold (never submit the raw outputs)
+        int[] labels = new int[x.length];
         for (int i = 0; i < x.length; i++) {
-            o[i] = p.output(x[i]);
+            labels[i] = p.classify(x[i], Experiments.THRESHOLD);
         }
-        int[] labels = CsvUtils.threshold(o);
 
         // 4. write the submission
         CsvUtils.writeSubmission(outPath, labels);
@@ -87,13 +86,7 @@ public final class KaggleSubmission {
                 throw new IllegalArgumentException(labelPath + " has " + t.length
                         + " labels but " + evalPath + " has " + labels.length + " images");
             }
-            int correct = 0;
-            for (int i = 0; i < labels.length; i++) {
-                if (labels[i] == (int) t[i]) {
-                    correct++;
-                }
-            }
-            System.out.printf("accuracy: %.2f%%%n", 100.0 * correct / labels.length);
+            System.out.printf("accuracy: %.2f%%%n", 100.0 * Experiments.accuracy(p, x, t));
         }
     }
 
