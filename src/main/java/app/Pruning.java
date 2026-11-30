@@ -103,6 +103,7 @@ public final class Pruning {
             for (int c = 0; c < PIXELS_TO_REMOVE.length; c++) {
                 int[] kept = keptPixels(order, PIXELS_TO_REMOVE[c]);
                 double[][] mixX = selectColumns(validationMix.x, kept);
+                Augmentation.Dataset mix = new Augmentation.Dataset(mixX, validationMix.t);
                 double[][] cleanX = selectColumns(validationImages, kept);
                 double[][] testX = selectColumns(internalTest.x, kept);
 
@@ -114,7 +115,7 @@ public final class Pruning {
                     // o augmentation é feito na imagem 20x20; só depois se tiram os píxeis
                     Trainer.TrainingResult r = trainer.train(trainImages, trainTargets, COPIES,
                             image -> CsvUtils.selectRows(image, kept),
-                            mixX, validationMix.t, trainRandom(SEEDS[s]));
+                            mix, trainRandom(SEEDS[s]));
 
                     mse[s] = r.bestValidationMse();
                     results.add(r);

@@ -111,22 +111,20 @@ public class Trainer {
      * Treina um perceptrão novo, com pesos aleatórios, sempre no mesmo conjunto de treino,
      * e devolve o que teve menor MSE de validação.
      *
-     * @param train             Conjunto de treino (imagens em train.x e alvos em train.t).
-     * @param validationImages  Imagens do conjunto de validação.
-     * @param validationTargets Saídas desejadas do conjunto de validação, uma por imagem.
-     * @param random            Gerador usado para inicializar os pesos e baralhar os exemplos.
+     * @param train      Conjunto de treino (imagens em train.x e alvos em train.t).
+     * @param validation Conjunto de validação (imagens em validation.x e alvos em validation.t).
+     * @param random     Gerador usado para inicializar os pesos e baralhar os exemplos.
      * @return O resultado do treino: o melhor perceptrão, o MSE de treino e de validação
      * de cada época e a época (a contar de 0) em que o melhor foi obtido.
-     * @pre train != null &amp;&amp; validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
-     * @pre validationImages.length > 0 &amp;&amp; validationImages.length == validationTargets.length
+     * @pre train != null &amp;&amp; validation != null &amp;&amp; random != null
+     * @pre validation.x.length > 0 &amp;&amp; validation.x.length == validation.t.length
      * @pre Todas as imagens (de treino e de validação) têm o mesmo número de pixels.
      * @pos 1 &lt;= result.trainMse().length == result.validationMse().length &lt;= maxEpochs
      * @pos 0 &lt;= result.bestEpoch() &lt; result.trainMse().length
      * @pos O conjunto de treino e o de validação não são modificados.
      */
-    public TrainingResult train(Augmentation.Dataset train,
-                                double[][] validationImages, double[] validationTargets, Random random) {
-        return trainLoop(epoch -> train, train, validationImages, validationTargets, random);
+    public TrainingResult train(Augmentation.Dataset train, Augmentation.Dataset validation, Random random) {
+        return trainLoop(epoch -> train, train, validation, random);
     }
 
     /**
@@ -142,16 +140,15 @@ public class Trainer {
      * @param targets           Saídas desejadas, uma por imagem de treino.
      * @param copiesPerEpoch    Número de cópias aumentadas de cada imagem por época.
      * @param transform         Transformação aplicada a cada imagem.
-     * @param validationImages  Imagens de validação, já transformadas.
-     * @param validationTargets Saídas desejadas da validação, uma por imagem.
+     * @param validation        Conjunto de validação, com as imagens já transformadas.
      * @param random            Gerador usado para os pesos iniciais, o baralhamento e o augmentation.
      * @return O resultado do treino: o melhor perceptrão, o MSE de treino (nos originais transformados)
      * e de validação de cada época e a época (a contar de 0) em que o melhor foi obtido.
      * @pre images != null &amp;&amp; targets != null &amp;&amp; transform != null
      * @pre transform não modifica a imagem recebida.
-     * @pre validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
+     * @pre validation != null &amp;&amp; random != null
      * @pre images.length > 0 &amp;&amp; images.length == targets.length &amp;&amp; copiesPerEpoch >= 0
-     * @pre validationImages.length > 0 &amp;&amp; validationImages.length == validationTargets.length
+     * @pre validation.x.length > 0 &amp;&amp; validation.x.length == validation.t.length
      * @pre As imagens transformadas têm o mesmo número de pixels que as de validação.
      * @pos 1 &lt;= result.trainMse().length == result.validationMse().length &lt;= maxEpochs
      * @pos 0 &lt;= result.bestEpoch() &lt; result.trainMse().length
@@ -159,13 +156,13 @@ public class Trainer {
      */
     public TrainingResult train(double[][] images, double[] targets, int copiesPerEpoch,
                                 UnaryOperator<double[]> transform,
-                                double[][] validationImages, double[] validationTargets, Random random) {
+                                Augmentation.Dataset validation, Random random) {
         Augmentation.Dataset originals = new Augmentation.Dataset(apply(images, transform), targets);
         return trainLoop(epoch -> {
                     Augmentation.Dataset d = Augmentation.augmentDataset(images, targets, copiesPerEpoch, random);
                     return new Augmentation.Dataset(apply(d.x, transform), d.t);
                 },
-                originals, validationImages, validationTargets, random);
+                originals, validation, random);
     }
 
     /**
@@ -173,16 +170,14 @@ public class Trainer {
      *
      * @param datasetForEpoch   Dá o conjunto de treino de cada época (o mesmo, ou cópias novas).
      * @param mseSet            Conjunto fixo onde se mede o MSE de treino em todas as épocas.
-     * @param validationImages  Imagens de validação.
-     * @param validationTargets Saídas desejadas da validação.
+     * @param validation        Conjunto de validação.
      * @param random            Gerador para os pesos iniciais, o baralhamento e o augmentation.
      * @return O melhor perceptrão, as curvas de MSE e a melhor época (a contar de 0).
      */
     private TrainingResult trainLoop(IntFunction<Augmentation.Dataset> datasetForEpoch,
                                      Augmentation.Dataset mseSet,
-                                     double[][] validationImages, double[] validationTargets,
-                                     Random random) {
-        Perceptron trainPerceptron = new Perceptron(validationImages[0].length, random);
+                                     Augmentation.Dataset validation, Random random) {
+        Perceptron trainPerceptron = new Perceptron(validation.x[0].length, random);
 
         double[] trainMse = new double[maxEpochs];
         double[] validationMse = new double[maxEpochs];
@@ -203,7 +198,7 @@ public class Trainer {
             }
 
             trainMse[epoch] = mse(trainPerceptron, mseSet.x, mseSet.t);
-            validationMse[epoch] = mse(trainPerceptron, validationImages, validationTargets);
+            validationMse[epoch] = mse(trainPerceptron, validation.x, validation.t);
             totalEpochs = epoch + 1;
 
             if (validationMse[epoch] < bestMse - minDelta) {
