@@ -236,11 +236,7 @@ public final class Experiments {
      * @pos A lista não é modificada.
      */
     private static double meanMse(List<Run> g) {
-        double sum = 0;
-        for (Run run : g) {
-            sum += run.valMixMse();
-        }
-        return sum / g.size();
+        return mean(g.stream().mapToDouble(Run::valMixMse).toArray());
     }
 
     /**

@@ -113,7 +113,7 @@ public final class Pruning {
 
                     // o augmentation é feito na imagem 20x20; só depois se tiram os píxeis
                     Trainer.TrainingResult r = trainer.train(trainImages, trainTargets, COPIES,
-                            image -> selectColumns(image, kept),
+                            image -> CsvUtils.selectRows(image, kept),
                             mixX, validationMix.t, trainRandom(SEEDS[s]));
 
                     mse[s] = r.bestValidationMse();
@@ -242,22 +242,8 @@ public final class Pruning {
     private static double[][] selectColumns(double[][] images, int[] columns) {
         double[][] result = new double[images.length][];
         for (int i = 0; i < images.length; i++) {
-            result[i] = selectColumns(images[i], columns);
+            result[i] = CsvUtils.selectRows(images[i], columns);
         }
         return result;
-    }
-
-    /**
-     * Fica só com os píxeis dados de uma imagem.
-     *
-     * @param image   Imagem. Não pode ser nulo.
-     * @param columns Índices dos píxeis a manter, pela ordem em que ficam. Não pode ser nulo.
-     * @return Um array novo com columns.length píxeis.
-     * @pre image != null &amp;&amp; columns != null
-     * @pre Todos os índices de columns são válidos em image.
-     * @pos A imagem não é modificada.
-     */
-    private static double[] selectColumns(double[] image, int[] columns) {
-        return CsvUtils.selectRows(image, columns);
     }
 }
