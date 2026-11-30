@@ -23,8 +23,8 @@ public class Perceptron {
      * Cria um perceptrão com pesos aleatórios, inicializados com Xavier Glorot
      * (uniforme em [-r, r), com r = sqrt(6 / (imagePixels + 1))).
      *
-     * @param imagePixels Número de pixels de cada imagem. Não pode ser negativo.
-     * @param random      Gerador de números aleatórios usado na inicialização. Não pode ser nulo.
+     * @param imagePixels Número de pixels de cada imagem.
+     * @param random      Gerador de números aleatórios usado na inicialização.
      * @pre imagePixels >= 0
      * @pre random != null
      * @pos weightCount() == imagePixels + 1
@@ -41,7 +41,7 @@ public class Perceptron {
     /**
      * Cria um perceptrão com os pesos indicados.
      *
-     * @param weights Pesos a usar, com o bias na posição 0. Não pode ser nulo nem vazio.
+     * @param weights Pesos a usar, com o bias na posição 0.
      * @pre weights != null &amp;&amp; weights.length >= 1
      * @pos getWeights() tem os mesmos valores que weights.
      * @pos O array weights recebido não é modificado nem partilhado (é copiado).
@@ -65,7 +65,7 @@ public class Perceptron {
      * Calcula a saída do perceptrão para uma imagem: a sigmoide da soma pesada
      * dos pixels mais o bias.
      *
-     * @param image Pixels da imagem. Não pode ser nulo.
+     * @param image Pixels da imagem.
      * @return A saída do perceptrão, em [0, 1].
      * @throws IllegalArgumentException se image.length != weightCount() - 1.
      * @pre image != null
@@ -88,7 +88,7 @@ public class Perceptron {
     /**
      * Classifica uma imagem comparando a saída do perceptrão com um limiar.
      *
-     * @param image     Pixels da imagem. Não pode ser nulo.
+     * @param image     Pixels da imagem.
      * @param threshold Limiar de decisão.
      * @return 1 se output(image) &gt; threshold; 0 caso contrário.
      * @throws IllegalArgumentException se image.length != weightCount() - 1.
@@ -104,9 +104,9 @@ public class Perceptron {
      * Um passo da regra delta para um exemplo (x, t): cada peso w_i passa a
      * w_i + learningRate · (t − o) · o · (1 − o) · x_i, com x_0 = 1 para o bias.
      *
-     * @param image        Pixels da imagem (x). Não pode ser nulo.
+     * @param image        Pixels da imagem (x).
      * @param target       Saída desejada (t), normalmente 0 ou 1.
-     * @param learningRate Taxa de aprendizagem. Deve ser positiva.
+     * @param learningRate Taxa de aprendizagem.
      * @throws IllegalArgumentException se image.length != weightCount() - 1.
      * @pre image != null
      * @pre image.length == weightCount() - 1

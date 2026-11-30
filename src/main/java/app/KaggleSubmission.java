@@ -94,7 +94,7 @@ public final class KaggleSubmission {
      * Verifica que todas as imagens têm exatamente {@code Augmentation.SIZE} pixels
      * (por exemplo, que o ficheiro não tem uma coluna de id).
      *
-     * @param x    Imagens, uma por linha. Não pode ser nulo.
+     * @param x    Imagens, uma por linha.
      * @param path Nome do ficheiro, usado na mensagem de erro.
      * @throws IllegalArgumentException se alguma linha não tiver {@code Augmentation.SIZE} valores.
      * @pre x != null

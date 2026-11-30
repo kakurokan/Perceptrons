@@ -209,9 +209,9 @@ public final class Experiments {
     /**
      * Calcula a exatidão de um perceptrão com o limiar {@link #THRESHOLD}.
      *
-     * @param p       Perceptrão a avaliar. Não pode ser nulo.
-     * @param images  Imagens, uma por linha. Não pode ser nulo.
-     * @param targets Rótulos (0 ou 1), um por imagem. Não pode ser nulo.
+     * @param p       Perceptrão a avaliar.
+     * @param images  Imagens, uma por linha.
+     * @param targets Rótulos (0 ou 1), um por imagem.
      * @return A fração de imagens bem classificadas, em [0, 1].
      * @pre p != null &amp;&amp; images != null &amp;&amp; targets != null
      * @pre images.length == targets.length &amp;&amp; images.length > 0
@@ -230,7 +230,7 @@ public final class Experiments {
     /**
      * Calcula a média do MSE de validação de um grupo de treinos.
      *
-     * @param g Treinos de uma mesma configuração. Não pode ser nulo nem vazio.
+     * @param g Treinos de uma mesma configuração.
      * @return A média de {@code valMixMse()} dos treinos.
      * @pre g != null &amp;&amp; !g.isEmpty()
      * @pos A lista não é modificada.
@@ -242,7 +242,7 @@ public final class Experiments {
     /**
      * Calcula a média aritmética de um vetor.
      *
-     * @param v Valores. Não pode ser nulo nem vazio.
+     * @param v Valores.
      * @return A média dos valores.
      * @pre v != null &amp;&amp; v.length > 0
      * @pos O vetor não é modificado.
@@ -258,7 +258,7 @@ public final class Experiments {
     /**
      * Calcula o desvio-padrão amostral de um vetor (divide por n - 1).
      *
-     * @param v Valores. Não pode ser nulo.
+     * @param v Valores.
      * @return O desvio-padrão amostral, ou 0 se v tiver menos de 2 valores.
      * @pre v != null
      * @pos std(v) >= 0
@@ -279,7 +279,7 @@ public final class Experiments {
     /**
      * Cria um perceptrão cujos pesos são a média dos pesos dos melhores perceptrões de um grupo de treinos.
      *
-     * @param group Treinos de uma mesma configuração. Não pode ser nulo nem vazio.
+     * @param group Treinos de uma mesma configuração.
      * @return Um perceptrão novo com a média, peso a peso, de {@code run.result().best()} de cada treino.
      * @pre group != null &amp;&amp; !group.isEmpty()
      * @pre Todos os perceptrões têm o mesmo número de pesos.
@@ -312,10 +312,11 @@ public final class Experiments {
     /**
      * Cria um treinador com {@link #MAX_EPOCHS}, {@link #PATIENCE} e {@link #MIN_DELTA}.
      *
-     * @param initialRate Taxa de aprendizagem inicial. Tem de ser positiva.
-     * @param decayEpochs Número de épocas ao fim do qual a taxa fica a metade. Tem de ser positivo.
-     * @param epochSize   Número de atualizações por época. Tem de ser positivo.
+     * @param initialRate Taxa de aprendizagem inicial.
+     * @param decayEpochs Número de épocas ao fim do qual a taxa fica a metade.
+     * @param epochSize   Número de atualizações por época.
      * @return Um treinador com decaySteps = decayEpochs · epochSize.
+     * @pre initialRate > 0 &amp;&amp; decayEpochs > 0 &amp;&amp; epochSize > 0
      */
     static Trainer trainer(double initialRate, double decayEpochs, int epochSize) {
         return new Trainer(initialRate, decayEpochs * epochSize, MAX_EPOCHS, PATIENCE, MIN_DELTA);
@@ -324,10 +325,10 @@ public final class Experiments {
     /**
      * Gera cópias aumentadas de um conjunto de imagens, sem incluir as originais.
      *
-     * @param images  Imagens a aumentar, uma por linha. Não pode ser nulo.
-     * @param targets Saídas desejadas, uma por imagem. Não pode ser nulo.
-     * @param copies  Número de cópias aumentadas de cada imagem. Não pode ser negativo.
-     * @param random  Gerador de números aleatórios usado na aumentação. Não pode ser nulo.
+     * @param images  Imagens a aumentar, uma por linha.
+     * @param targets Saídas desejadas, uma por imagem.
+     * @param copies  Número de cópias aumentadas de cada imagem.
+     * @param random  Gerador de números aleatórios usado na aumentação.
      * @return Um conjunto com images.length · copies exemplos: a cópia c da imagem i fica na
      * posição c · images.length + i, com o alvo de i.
      * @throws IllegalArgumentException se images e targets tiverem tamanhos diferentes.
@@ -357,8 +358,9 @@ public final class Experiments {
      * e uma linha por época (a contar de 1).
      *
      * @param path          Ficheiro de saída.
-     * @param trainMse      MSE de treino de cada época. Não pode ser nulo.
-     * @param validationMse MSE de validação de cada época, com o mesmo tamanho. Não pode ser nulo.
+     * @param trainMse      MSE de treino de cada época.
+     * @param validationMse MSE de validação de cada época.
+     * @pre trainMse != null &amp;&amp; validationMse != null &amp;&amp; trainMse.length == validationMse.length
      * @throws java.io.IOException se o ficheiro não puder ser escrito.
      */
     static void writeMseCurve(String path, double[] trainMse, double[] validationMse) throws java.io.IOException {

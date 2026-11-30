@@ -52,11 +52,11 @@ public class Trainer {
     /**
      * Cria um treinador com os parâmetros indicados.
      *
-     * @param initialRate Taxa de aprendizagem inicial. Tem de ser positiva.
-     * @param decaySteps  Número de atualizações ao fim do qual a taxa fica a metade. Tem de ser positivo.
-     * @param maxEpochs   Número máximo de épocas. Tem de ser positivo.
-     * @param patience    Épocas seguidas sem melhoria até parar. Tem de ser positivo.
-     * @param minDelta    Descida mínima do MSE de validação para contar como melhoria. Não pode ser negativa.
+     * @param initialRate Taxa de aprendizagem inicial.
+     * @param decaySteps  Número de atualizações ao fim do qual a taxa fica a metade.
+     * @param maxEpochs   Número máximo de épocas.
+     * @param patience    Épocas seguidas sem melhoria até parar.
+     * @param minDelta    Descida mínima do MSE de validação para contar como melhoria.
      * @pre initialRate > 0 &amp;&amp; decaySteps > 0 &amp;&amp; maxEpochs > 0 &amp;&amp; patience > 0 &amp;&amp; minDelta >= 0
      */
     public Trainer(double initialRate, double decaySteps, int maxEpochs, int patience, double minDelta) {
@@ -70,9 +70,9 @@ public class Trainer {
     /**
      * MSE = (1/N) · soma de (t − o)². Só lê o perceptrão, nunca chama update.
      *
-     * @param perceptron Perceptrão a avaliar. Não pode ser nulo.
-     * @param images     Imagens do conjunto. Não pode ser nulo nem vazio.
-     * @param targets    Saídas desejadas, uma por imagem. Não pode ser nulo.
+     * @param perceptron Perceptrão a avaliar.
+     * @param images     Imagens do conjunto.
+     * @param targets    Saídas desejadas, uma por imagem.
      * @return O erro quadrático médio do perceptrão no conjunto.
      * @pre perceptron != null &amp;&amp; images != null &amp;&amp; targets != null
      * @pre images.length > 0 &amp;&amp; images.length == targets.length
@@ -91,10 +91,11 @@ public class Trainer {
     /**
      * Aplica uma transformação a cada imagem.
      *
-     * @param images Imagens. Não pode ser nulo.
-     * @param f      Transformação. Não pode ser nulo nem modificar a imagem recebida.
+     * @param images Imagens.
+     * @param f      Transformação.
      * @return Um array novo com o resultado de f para cada imagem.
      * @pre images != null &amp;&amp; f != null
+     * @pre f não modifica a imagem recebida.
      * @pos apply(...).length == images.length
      * @pos images não é modificado.
      */
@@ -110,10 +111,10 @@ public class Trainer {
      * Treina um perceptrão novo, com pesos aleatórios, sempre no mesmo conjunto de treino,
      * e devolve o que teve menor MSE de validação.
      *
-     * @param train             Conjunto de treino (imagens em train.x e alvos em train.t). Não pode ser nulo.
-     * @param validationImages  Imagens do conjunto de validação. Não pode ser nulo nem vazio.
-     * @param validationTargets Saídas desejadas do conjunto de validação, uma por imagem. Não pode ser nulo.
-     * @param random            Gerador usado para inicializar os pesos e baralhar os exemplos. Não pode ser nulo.
+     * @param train             Conjunto de treino (imagens em train.x e alvos em train.t).
+     * @param validationImages  Imagens do conjunto de validação.
+     * @param validationTargets Saídas desejadas do conjunto de validação, uma por imagem.
+     * @param random            Gerador usado para inicializar os pesos e baralhar os exemplos.
      * @return O resultado do treino: o melhor perceptrão, o MSE de treino e de validação
      * de cada época e a época (a contar de 0) em que o melhor foi obtido.
      * @pre train != null &amp;&amp; validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
@@ -137,17 +138,17 @@ public class Trainer {
      * imagens originais onde se mede o MSE de treino. A validação tem de vir já transformada da
      * mesma forma.
      *
-     * @param images            Imagens de treino originais. Não pode ser nulo nem vazio.
-     * @param targets           Saídas desejadas, uma por imagem de treino. Não pode ser nulo.
-     * @param copiesPerEpoch    Número de cópias aumentadas de cada imagem por época. Não pode ser negativo.
-     * @param transform         Transformação aplicada a cada imagem; não pode modificar a imagem recebida.
-     *                          Não pode ser nulo.
-     * @param validationImages  Imagens de validação, já transformadas. Não pode ser nulo nem vazio.
-     * @param validationTargets Saídas desejadas da validação, uma por imagem. Não pode ser nulo.
-     * @param random            Gerador usado para os pesos iniciais, o baralhamento e o augmentation. Não pode ser nulo.
+     * @param images            Imagens de treino originais.
+     * @param targets           Saídas desejadas, uma por imagem de treino.
+     * @param copiesPerEpoch    Número de cópias aumentadas de cada imagem por época.
+     * @param transform         Transformação aplicada a cada imagem.
+     * @param validationImages  Imagens de validação, já transformadas.
+     * @param validationTargets Saídas desejadas da validação, uma por imagem.
+     * @param random            Gerador usado para os pesos iniciais, o baralhamento e o augmentation.
      * @return O resultado do treino: o melhor perceptrão, o MSE de treino (nos originais transformados)
      * e de validação de cada época e a época (a contar de 0) em que o melhor foi obtido.
      * @pre images != null &amp;&amp; targets != null &amp;&amp; transform != null
+     * @pre transform não modifica a imagem recebida.
      * @pre validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
      * @pre images.length > 0 &amp;&amp; images.length == targets.length &amp;&amp; copiesPerEpoch >= 0
      * @pre validationImages.length > 0 &amp;&amp; validationImages.length == validationTargets.length

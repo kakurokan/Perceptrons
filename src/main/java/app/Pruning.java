@@ -187,8 +187,8 @@ public final class Pruning {
      * Calcula a importância de cada píxel j: |w_j| vezes o desvio-padrão de x_j nas imagens dadas.
      * Um píxel só muda a saída se tiver peso grande e variar de imagem para imagem.
      *
-     * @param weights Pesos do perceptrão, com w0 na posição 0. Não pode ser nulo.
-     * @param images  Imagens onde se mede o desvio-padrão. Não pode ser nulo nem vazio.
+     * @param weights Pesos do perceptrão, com w0 na posição 0.
+     * @param images  Imagens onde se mede o desvio-padrão.
      * @return A importância de cada píxel, com weights.length - 1 valores, todos >= 0.
      * @pre weights != null &amp;&amp; images != null &amp;&amp; images.length > 0
      * @pre Todas as imagens têm weights.length - 1 píxeis.
@@ -214,7 +214,7 @@ public final class Pruning {
     /**
      * Calcula os índices dos píxeis que ficam: todos menos os {@code removed} primeiros de {@code order}.
      *
-     * @param order   Índices dos píxeis, do menos para o mais importante. Não pode ser nulo.
+     * @param order   Índices dos píxeis, do menos para o mais importante.
      * @param removed Número de píxeis a retirar.
      * @return Os índices dos píxeis que ficam, por ordem crescente, com order.length - removed valores.
      * @pre order != null &amp;&amp; 0 &lt;= removed &lt;= order.length
@@ -232,8 +232,8 @@ public final class Pruning {
     /**
      * Fica só com as colunas (píxeis) dadas de cada imagem.
      *
-     * @param images  Imagens, uma por linha. Não pode ser nulo.
-     * @param columns Índices das colunas a manter, pela ordem em que ficam. Não pode ser nulo.
+     * @param images  Imagens, uma por linha.
+     * @param columns Índices das colunas a manter, pela ordem em que ficam.
      * @return Um array novo com images.length imagens de columns.length píxeis.
      * @pre images != null &amp;&amp; columns != null
      * @pre Todos os índices de columns são válidos em cada imagem.
