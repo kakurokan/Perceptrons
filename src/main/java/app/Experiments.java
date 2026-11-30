@@ -127,7 +127,7 @@ public final class Experiments {
                                 Trainer trainer = trainer(initialRate, decayEpochs, trainImages.length * (k + 1));
 
                                 Trainer.TrainingResult r = perEpoch
-                                        ? trainer.train(trainImages, trainTargets, k, validationMix.x, validationMix.t, trainRandom)
+                                        ? trainer.train(trainImages, trainTargets, k, image -> image, validationMix.x, validationMix.t, trainRandom)
                                         : trainer.train(fixedTrain, validationMix.x, validationMix.t, trainRandom);
 
                                 double valMixMse = r.bestValidationMse();              // decide

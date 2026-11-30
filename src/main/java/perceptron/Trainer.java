@@ -133,32 +133,7 @@ public class Trainer {
      * treino novo com {@link Augmentation#augmentDataset}: os originais seguidos de
      * copiesPerEpoch cópias aumentadas de cada um. Devolve o perceptrão com menor MSE de validação.
      * O MSE de treino é sempre medido nas imagens originais, para as curvas serem comparáveis entre épocas.
-     *
-     * @param images            Imagens de treino originais. Não pode ser nulo nem vazio.
-     * @param targets           Saídas desejadas, uma por imagem de treino. Não pode ser nulo.
-     * @param copiesPerEpoch    Número de cópias aumentadas de cada imagem por época. Não pode ser negativo.
-     * @param validationImages  Imagens do conjunto de validação. Não pode ser nulo nem vazio.
-     * @param validationTargets Saídas desejadas do conjunto de validação, uma por imagem. Não pode ser nulo.
-     * @param random            Gerador usado para os pesos iniciais, o baralhamento e o augmentation. Não pode ser nulo.
-     * @return O resultado do treino: o melhor perceptrão, o MSE de treino (nos originais) e de
-     * validação de cada época e a época (a contar de 0) em que o melhor foi obtido.
-     * @pre images != null &amp;&amp; targets != null &amp;&amp; validationImages != null &amp;&amp; validationTargets != null &amp;&amp; random != null
-     * @pre images.length > 0 &amp;&amp; images.length == targets.length &amp;&amp; copiesPerEpoch >= 0
-     * @pre validationImages.length > 0 &amp;&amp; validationImages.length == validationTargets.length
-     * @pre Todas as imagens (de treino e de validação) têm o mesmo número de pixels.
-     * @pos 1 &lt;= result.trainMse().length == result.validationMse().length &lt;= maxEpochs
-     * @pos 0 &lt;= result.bestEpoch() &lt; result.trainMse().length
-     * @pos As imagens e alvos de treino e de validação não são modificados.
-     */
-    public TrainingResult train(double[][] images, double[] targets, int copiesPerEpoch,
-                                double[][] validationImages, double[] validationTargets, Random random) {
-        return train(images, targets, copiesPerEpoch, UnaryOperator.identity(),
-                validationImages, validationTargets, random);
-    }
-
-    /**
-     * Igual a {@link #train(double[][], double[], int, double[][], double[], Random)}, mas aplica
-     * {@code transform} a cada imagem de treino depois do augmentation, em todas as épocas, e às
+     * Aplica {@code transform} a cada imagem de treino depois do augmentation, em todas as épocas, e às
      * imagens originais onde se mede o MSE de treino. A validação tem de vir já transformada da
      * mesma forma.
      *
