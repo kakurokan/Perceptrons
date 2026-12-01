@@ -53,7 +53,7 @@ public final class Pruning {
     /**
      * Números de píxeis retirados que se experimentam; o primeiro tem de ser 0, a referência sem cortes.
      */
-    private static final int[] PIXELS_TO_REMOVE = {0, 100, 150, 200, 250, 300, 350};
+    private static final int[] PIXELS_TO_REMOVE = {0, 100, 110, 120, 130, 140, 150, 200, 250, 300, 350};
 
     /**
      * Classe utilitária: não é instanciável.
