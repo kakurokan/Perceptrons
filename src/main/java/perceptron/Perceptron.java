@@ -21,7 +21,7 @@ public class Perceptron {
 
     /**
      * Cria um perceptrão com pesos aleatórios, inicializados com Xavier Glorot
-     * (uniforme em [-r, r), com r = sqrt(6 / (imagePixels + 1))).
+     * (uniforme em [-r, r), com r = sqrt(6 / (imagePixels + 1)).
      *
      * @param imagePixels Número de pixels de cada imagem.
      * @param random      Gerador de números aleatórios usado na inicialização.
@@ -107,13 +107,15 @@ public class Perceptron {
      * @param image        Pixels da imagem (x).
      * @param target       Saída desejada (t), normalmente 0 ou 1.
      * @param learningRate Taxa de aprendizagem.
-     * @throws IllegalArgumentException se image.length != weightCount() - 1.
+     * @throws IllegalArgumentException se image.length != weightCount() - 1 ou se learningRate <= 0.
      * @pre image != null
      * @pre image.length == weightCount() - 1
      * @pre learningRate > 0
      * @pos Os pesos são atualizados segundo a regra delta; a imagem não é modificada.
      */
     public void update(double[] image, double target, double learningRate) {
+        if(learningRate <= 0) throw new IllegalArgumentException("learningRate deve ser maior do que zero");
+
         double result = output(image);
         double delta = (target - result) * result * (1 - result);
         double step = learningRate * delta;
