@@ -40,7 +40,7 @@ import java.util.*;
  *   <li>{@code results/summary.csv}: média e desvio-padrão de cada configuração sobre as seeds
  *       (MSE na validação mista, exatidão limpa e exatidão no teste interno), ordenado pelo
  *       MSE médio na validação mista;</li>
- *   <li>{@code results/weights.csv}: pesos do perceptrão final, lidos depois por {@link KaggleSubmission};</li>
+ *   <li>{@code results/weights.csv}: pesos do perceptrão final, lidos depois pelo {@link Pruning}, que os usa para ordenar os píxeis;</li>
  *   <li>{@code results/mse.csv}: MSE de treino e na validação mista ({@code mseValidacaoMista}) por época
  *       do melhor treino. No modo época, o MSE de treino é medido nas imagens originais.</li>
  * </ul>
