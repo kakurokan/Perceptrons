@@ -13,7 +13,7 @@ public class PerceptronTest {
     class ConstrucaoEEncapsulamentoTests {
 
         @Test
-        void contructorValuesMustBeValid() {
+        void constructorValuesMustBeValid() {
             int imagePixels = 10;
             Random ran = new Random(42);
             double r = Math.sqrt(6.0 / (imagePixels + 1));
