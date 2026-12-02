@@ -195,7 +195,7 @@ public final class Pruning {
      * @pre Todas as imagens têm weights.length - 1 píxeis.
      * @pos Os pesos e as imagens não são modificados.
      */
-    private static double[] importance(double[] weights, double[][] images) {
+    static double[] importance(double[] weights, double[][] images) {
         int pixels = weights.length - 1;
         double[] result = new double[pixels];
         for (int j = 0; j < pixels; j++) {
@@ -221,7 +221,7 @@ public final class Pruning {
      * @pre order != null &amp;&amp; 0 &lt;= removed &lt;= order.length
      * @pos order não é modificado.
      */
-    private static int[] keptPixels(Integer[] order, int removed) {
+    static int[] keptPixels(Integer[] order, int removed) {
         int[] kept = new int[order.length - removed];
         for (int r = removed; r < order.length; r++) {
             kept[r - removed] = order[r];
@@ -240,7 +240,7 @@ public final class Pruning {
      * @pre Todos os índices de columns são válidos em cada imagem.
      * @pos As imagens não são modificadas.
      */
-    private static double[][] selectColumns(double[][] images, int[] columns) {
+    static double[][] selectColumns(double[][] images, int[] columns) {
         double[][] result = new double[images.length][];
         for (int i = 0; i < images.length; i++) {
             result[i] = CsvUtils.selectRows(images[i], columns);
